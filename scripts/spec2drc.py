@@ -136,11 +136,49 @@ def generate_drc(spec: dict) -> str:
     return "\n".join(lines)
 
 
+def _load_gate():
+    try:
+        __import__("z3")
+    except ImportError:
+        print("gate: z3 is not importable, refusing to generate without the gate", file=sys.stderr)
+        print("gate: install the solver with: pip install 'rule2drc[gate]'", file=sys.stderr)
+        raise SystemExit(3)
+    root = Path(__file__).resolve().parent.parent
+    if str(root) not in sys.path:
+        sys.path.insert(0, str(root))
+    import gate
+    return gate
+
+
+def _load_scenario(gate, spec_path, scenario_arg):
+    if scenario_arg:
+        path = Path(scenario_arg)
+        if not path.is_file():
+            print(f"gate: scenario file not found: {path}", file=sys.stderr)
+            raise SystemExit(4)
+        try:
+            return path, gate.load_yaml(path)
+        except Exception as exc:
+            print(f"gate: scenario file could not be read: {path}: {exc}", file=sys.stderr)
+            raise SystemExit(4)
+    path = gate.default_scenario_path(spec_path)
+    if not path.is_file():
+        return None, None
+    try:
+        return path, gate.load_yaml(path)
+    except Exception as exc:
+        print(f"gate: scenario file could not be read: {path}: {exc}", file=sys.stderr)
+        raise SystemExit(4)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Generate KLayout DRC script from structured spec")
     parser.add_argument("spec", help="Path to YAML spec file")
     parser.add_argument("-o", "--output", help="Output DRC file path (default: stdout)")
     parser.add_argument("--list-rules", action="store_true", help="List supported rule types")
+    parser.add_argument("--no-gate", action="store_true", help="Skip the pre-generation interface gate")
+    parser.add_argument("--gate-only", action="store_true", help="Run the interface gate and exit without generating")
+    parser.add_argument("--scenario", help="Scenario assumptions YAML (default: <spec stem>.scenario.yaml next to the spec)")
     args = parser.parse_args()
 
     if args.list_rules:
@@ -149,7 +187,40 @@ def main():
             print(f"  {rt}")
         return
 
-    spec = load_spec(Path(args.spec))
+    if args.no_gate and args.gate_only:
+        print("gate: --no-gate and --gate-only cannot be combined", file=sys.stderr)
+        return 4
+
+    spec_path = Path(args.spec)
+    spec = load_spec(spec_path)
+
+    if args.no_gate:
+        print("gate: skipped (--no-gate)", file=sys.stderr)
+    else:
+        gate = _load_gate()
+        scenario_path, scenario = _load_scenario(gate, spec_path, args.scenario)
+        result = gate.run_gate(spec, scenario)
+        print(f"gate: spec {result['spec']}", file=sys.stderr)
+        if scenario_path is None:
+            print("gate: no scenario file in effect, the checks run on the rules alone", file=sys.stderr)
+        else:
+            print(f"gate: scenario {scenario_path} (assumptions, not foundry rules)", file=sys.stderr)
+        for line in gate.format_summary(result):
+            print(line, file=sys.stderr)
+        if result["blocked"]:
+            for line in gate.format_block(result):
+                print(line, file=sys.stderr)
+            if args.output:
+                target = Path(args.output)
+                if target.exists():
+                    target.unlink()
+                    print(f"gate: removed stale output {args.output}", file=sys.stderr)
+            return 2
+        if args.gate_only:
+            print("gate: PASS, --gate-only so no DRC was generated", file=sys.stderr)
+            return 0
+        print("gate: PASS", file=sys.stderr)
+
     drc = generate_drc(spec)
 
     if args.output:
@@ -160,4 +231,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
