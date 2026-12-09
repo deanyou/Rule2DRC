@@ -28,3 +28,6 @@ ml = [
 klayout-pya = [
     "klayout==0.30.5",
 ]
+gate = [
+    "z3-solver>=4.13.0",
+]

@@ -178,6 +178,63 @@ RDB 违规报告
 评估结果 (F1 Score)
 ```
 
+### 生成前接口门禁（gate）
+
+`spec2drc.py` 在生成 DRC 之前先跑一道接口层门禁。门禁用 Z3 检查规则之间能不能拼在一起。
+
+检查四项：
+
+| 检查 | 内容 |
+|------|------|
+| `A_unit_dimensions` | 每个字段的单位必须是 `um` |
+| `B_rule_domain` | 每条规则的条件齐不齐，单独是否可满足 |
+| `C_joint_composition` | 全部规则加场景预算一起可满足；不可满足时给出冲突类别 |
+| `D_derived_bounds` | 推导界：最小 pitch = width_min + spacing_min；最小外层宽度 = 内层最小宽度 + 2×围栏量。内层没有 width_min 时给符号形式 |
+
+场景约定：spec `examples/foo.yaml` 旁边如果有 `examples/foo.scenario.yaml` 就自动使用。`--scenario PATH` 可覆盖。场景里是 pitch 预算和外层宽度预算。预算只是假设，不是 foundry 规则。
+
+阻塞规则：
+
+- A 或 B 失败：一定阻塞。
+- C 失败：阻塞。
+- D 的预算项失败：有场景时阻塞。没有场景时 D 只作信息输出。
+
+命令行：
+
+```bash
+# 默认：先过门禁，再生成
+python scripts/spec2drc.py examples/sky130_m1_rules.yaml -o output.drc
+
+# 只跑门禁，不生成
+python scripts/spec2drc.py examples/sky130_m1_rules.yaml --gate-only
+
+# 跳过门禁
+python scripts/spec2drc.py examples/sky130_m1_rules.yaml --no-gate
+```
+
+退出码：
+
+| 退出码 | 含义 |
+|--------|------|
+| 2 | 门禁阻塞。不写任何输出；如果 `-o` 目标已存在，会删掉它 |
+| 3 | z3 装不上（且没有 `--no-gate`）。拒绝继续，不会静默生成 |
+| 4 | 场景文件读不到，或 `--no-gate` 与 `--gate-only` 同时给 |
+
+门禁摘要打到 stderr。stdout 仍然只有生成的 DRC。
+
+z3 属于可选依赖：
+
+```bash
+pip install 'rule2drc[gate]'
+```
+
+边界：
+
+- 只查接口层面的一致性。不是 DRC 运行，不查版图。
+- 没有验证规则跟真实工艺手册一致。
+- 预算是假设。UNSAT 只说明这套假设下拼不起来。
+- `expression` 规则没有语义，只标记为 unsupported，不参与检查。
+
 ## News
 
 - **Aug 2026**: We will present Rule2DRC at [Agentic AI Summit 2026 @ UC Berkeley](https://rdi.berkeley.edu/events/agentic-ai-summit-2026).
