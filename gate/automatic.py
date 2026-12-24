@@ -51,9 +51,12 @@ def automatic(w, worker, steps=4, cap=256):
     failed = {r["index"] for r in rows if not r["klayout"]}
     if not failed:
         return dict(status="clean",before=rows,moves=[])
-    from .edges import targeted, relocate
+    from .edges import targeted, relocate, landing_edits
     from itertools import chain, islice
-    options = list(islice(chain(relocate(w,failed), targeted(w,failed), candidates(w,failed,steps,cap)),cap))
+    via = list(relocate(w,failed))
+    metal = list(landing_edits(w,failed))
+    joint = [a+b for a in via for b in metal]
+    options = list(islice(chain(joint,via,metal, targeted(w,failed), candidates(w,failed,steps,cap)),cap))
     if not options:
         return dict(status="blocked",before=rows,error="no editable objects")
     return dict(select(w,options,worker),generated=len(options))
@@ -82,6 +85,8 @@ def export_verified(source, dest, spec, w, moves, worker):
         return {c.name: sorted((ly.cell(inst.cell_index).name,str(inst.cplx_trans),
                                 inst.na,inst.nb,str(inst.a),str(inst.b))
                                for inst in c.each_inst()) for c in ly.each_cell()}
+    from .isolate import isolate
+    isolate(layout,cell,spec,w,after)
     original_tree = hierarchy(layout)
     pending = []
     index = 0

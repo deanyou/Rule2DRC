@@ -1,0 +1,45 @@
+"""Restricted SKY130 HD inverter check. No general device recognition."""
+from collections import Counter
+import klayout.db as k
+
+
+def compare_inv(window, path, spice):
+    ly=k.Layout()
+    ly.read(str(path))
+    top=ly.top_cell()
+    def drawing(layer,dt=20):
+        return k.Region(top.begin_shapes_rec(ly.layer(layer,dt))).merged()
+    diff,poly,well,contacts=drawing(65),drawing(66),drawing(64),drawing(66,44)
+    def name(part):
+        cuts=contacts.interacting(part)
+        nets={window.original[0][i] for i,p in enumerate(window.polys)
+              if window.layers[i]=="li" and not (k.Region(p)&cuts).is_empty()}
+        if len(nets)!=1:
+            raise ValueError("open or short at local contact")
+        return window.original[3][nets.pop()]
+    bulk={}
+    for dt in (5,59):
+        for s in top.shapes(ly.layer(64,dt)).each():
+            if s.is_text():
+                bulk.setdefault(dt,set()).add(s.text.string)
+    found=Counter()
+    for active in diff.each():
+        a=k.Region(active)
+        gate=a & poly
+        sd=a-poly
+        if gate.size()!=1 or sd.size()!=2:
+            raise ValueError("only isolated single-gate devices supported")
+        pmos=not (a&well).is_empty()
+        body=bulk[5 if pmos else 59]
+        if len(body)!=1:
+            raise ValueError("ambiguous body")
+        ends=tuple(sorted(name(k.Region(p)) for p in sd.each()))
+        g=gate.bbox()
+        found[pmos,name(poly.interacting(gate)),ends,next(iter(body)),g.height(),g.width()]+=1
+    expected=Counter()
+    for line in spice.read_text().splitlines():
+        if line.startswith("X"):
+            _,d,g,s,b,model,w,l=line.split()
+            nm=lambda x: round(float(x.split("=")[1].rstrip("u"))/1000)
+            expected["pfet" in model,g,tuple(sorted([d,s])),b,nm(w),nm(l)]+=1
+    return sum(found.values())==2 and found==expected

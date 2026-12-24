@@ -557,3 +557,26 @@ enclosed 可将单孔或刚性阵列投影至矩形落点的允许区间。两�
 共享 master 不自动拆分，选中顶层内其他实例的意外几何变化会导致回读失败。
 使用独立的单顶层输入。未验证其他顶层、属性、原理图或代工厂签核。
 [数据集、适用范围及性能结果](benchmarks/edges.md)
+
+### P1.9 真实几何扰动与证据
+
+按 P1.6 的固定版本准备 SKY130_CELLS、RECT_CHECK 和 Python 环境，再运行以下命令。
+
+```sh
+export INV_SPICE="$SKY130_CELLS/inv/sky130_fd_sc_hd__inv_1.spice"
+python scripts/mixed.py "$SKY130_CELLS" "$RECT_CHECK" /tmp/mixed.jsonl
+python scripts/mixed_report.py datasets/mixed.jsonl.gz
+python tests/test_spec_gate.py
+python -Werror -m unittest discover -s tests
+```
+
+[实测报告](benchmarks/mixed.md) · [压缩 JSONL 数据集](datasets/mixed.jsonl.gz)
+
+当导出涉及共享子单元，按被编辑的标量实例路径复制共享 master，未选实例继续引用原定义。
+阵列元素拆分、同位置同变换且无法唯一区分的实例仍拒绝。规则切孔阵列整体移动与 GDS 实例阵列拆分是不同操作。
+导出后重新检查层级及已建模几何。使用单顶层输入。
+
+gate.certificate.emit(candidate, reference, source) 接收包含 after 的候选、compile_ir 输出及包含 before、layers、可选 hosts/locked 的源记录。
+它生成带三份输入摘要的 Lean 4 Int 比较定理。verify 调用本地 lean 并检查公理输出。
+formalgen_bridge 额外要求调用者提供与相同输入匹配的 FormalGen 验收记录及可导入的 formalgen 包。
+缺依赖或验收不通过时不能签发通过结果。证明范围只包括 Python 算出的具体间隙和锁定坐标比较，不涵盖提取算法、数学建模、最优性或 LVS。
