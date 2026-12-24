@@ -483,3 +483,35 @@ hosts 每一项为 [规则序号, 内层矩形下标, 外层矩形下标]，均�
 
 **适用范围**　局部独立矩形，所有同层矩形按独立对象检查。没有同网合并、连通性、版图窗口外的邻居或工艺签核语义。
 示例只输出提案，不修改版图。基准复现方法与限制见 [P1.5 报告](benchmarks/joint.md)。
+
+### P1.6 GDS 窗口、连通性与差分复核
+
+安装 gate 和 klayout-pya 两个 extra，按上节构建原生桥。用 [SKY130 HD 固定版本](https://github.com/google/skywater-pdk-libs-sky130_fd_sc_hd/tree/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells) 的 cells 目录复现。
+
+```sh
+export SKY130_CELLS=../skywater-pdk-libs-sky130_fd_sc_hd/cells
+export RECT_CHECK=/tmp/rect-check
+python scripts/gds_window.py examples/sky130_window.yaml \
+  "$SKY130_CELLS/dfxtp/sky130_fd_sc_hd__dfxtp_1.gds" \
+  --window 0 0 1300 2720 --native "$RECT_CHECK"
+python tests/test_spec_gate.py
+python -m unittest discover -s tests -v
+```
+
+- 输入窗口为左、下、右、上四个整数 DBU，多顶层时加 `--top`。递归展开实例及阵列，保留完整曼哈顿多边形。
+  窗口只选择对象，不切断形状。跨界对象锁定，整棵所选顶层层级参与连通和规则复核。
+- spec 的 layers 定义绘图层，labels 指定网名文字层，vias 将每种切孔绑定到两层导体。
+  根据同层接触和切孔正面积搭接提取物理分量，按层与分量合并金属。网名只作锚点，匿名分量不会按空名字合并。
+  点接触、悬空切孔、网名冲突或丢失锚点均拒绝。对共同落点、同尺寸、等间距的完整切孔网格自动识别为刚性阵列。
+- 可加 `--candidates moves.json`，此时必须同时给出 `--native`。
+  示例 `[[{"ids":[3,4],"delta":[5,0]}],[{"ids":[3,4],"delta":[0,5]}]]` 表示两种备选平移。
+  ID 取自同一文件、同一顶层及层顺序的 objects 输出。每个候选可含多个同时执行的平移。
+  只返回保持分量划分、逐切孔落点和引脚归属且全部建模规则通过的最低 L1 代价候选。
+  纯检查返回 inspection，规则命中见 before，退出 0 表示完成检查。校验分歧或全部候选被拒返回 2。不会写回 GDS。
+- KLayout Region 与正交分解、扫描及面积覆盖算法按规则比对通过与否。使用 Square 距离。
+  Rust Worker 复核跨多边形间距及禁交的矩形对。两条规则路径共享 KLayout 的 GDS 解码、合并与分解。
+  示例为验证正负分支而设置 LI/M1 禁交与分离，实际工艺允许跨层相交，不能拿示例作工艺判定。
+- 当前仅适合小单元或已提取的子设计。全局复核会拒绝窗口外已有的违规，导体配对有二次复杂度。
+  未建模层、器件端子、原理图等价性、非正交边、非规则阵列自动分组和签核不在保证范围内。
+
+[实测数据与运行命令](benchmarks/window.md)
