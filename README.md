@@ -461,3 +461,25 @@ Z3 在以下动作内最小化 L1 代价，等价解按参数顺序择优。
   最小宽度或间距仅一个网格时无法构造正的次阈值样本，会报错。
 
 这是独立矩形的局部标签。斜向距离、合并多边形、相邻规则、网络连通性与签核不在保证范围内。
+
+### P1.5 联合修复与 Rust 交叉检查
+
+从 [virtuoso-floorplan](https://github.com/deanyou/virtuoso-floorplan/tree/5e7fbdd03b881fc1de7470493efc7c89a6df1205) 获取上述固定版本的工作树，作为下面的 ../virtuoso-floorplan。使用 Cargo、Rust 2021 和 Python gate 依赖。
+
+```sh
+sh native/build.sh ../virtuoso-floorplan /tmp/rect-check
+python scripts/repair_joint.py examples/sky130_m1_rules.yaml examples/joint_scene.json --native /tmp/rect-check
+python tests/test_spec_gate.py
+RECT_CHECK=/tmp/rect-check python -m unittest discover -s tests -v
+```
+
+场景中 layers、boxes、modes 以相同下标标识矩形，坐标是整数 DBU。
+lock 固定，move 平移，expand 只向外扩边，both 允许二者组合。limit 可限制所有平移绝对量和外扩量之和。
+hosts 每一项为 [规则序号, 内层矩形下标, 外层矩形下标]，均从 0 开始。包围关系必须显式提供。
+其余规则自动覆盖场景中全部适用矩形及矩形对。按规则序号和对象下标比较前后违规集合，任何残留或新增违规都不接受。
+求解限时 5 秒。unsat 仅指给定动作和预算下无解。unknown 不算无解。CLI 仅在 clean 或 repaired 且原生复核成功时返回 0。
+桥接程序批量调用 floorplan-core 的 Rect，间距用扩张矩形的正面积相交实现 L∞，接触边界允许。坐标和阈值绝对值最多 2^48 DBU。
+原生程序缺失、超时、输出不完整或不一致都会阻止 CLI 输出提案。Python solve_joint 单独使用只做 Python 几何复核。
+
+**适用范围**　局部独立矩形，所有同层矩形按独立对象检查。没有同网合并、连通性、版图窗口外的邻居或工艺签核语义。
+示例只输出提案，不修改版图。基准复现方法与限制见 [P1.5 报告](benchmarks/joint.md)。
