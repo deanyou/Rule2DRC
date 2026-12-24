@@ -49,3 +49,27 @@ class GridTests(unittest.TestCase):
     def test_no_silent_unsupported(self):
         with self.assertRaises(ValueError):
             run_gate(dict(sample(), rules=[{"type": "expression", "expression": "m"}]))
+
+    def test_ir_report(self):
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/"input.yaml"
+            spec = dict(sample(), dbu_nm=0.5, grid_nm=5)
+            spec["rules"][1]["threshold"] = 0.18
+            for invalid in (False, True):
+                if invalid:
+                    spec["rules"].extend([{"type": "expression"}, {"type": "width_min"}])
+                path.write_text(yaml.safe_dump(spec))
+                proc = subprocess.run([sys.executable, ROOT/"scripts/spec2drc.py", path,
+                                       "--report-json"], capture_output=True)
+                self.assertEqual(proc.returncode, 2 if invalid else 0, proc.stderr)
+                data = json.loads(proc.stdout)
+                self.assertEqual(data["coverage"]["supported"], 2)
+                if invalid:
+                    self.assertNotIn("ir", data)
+                    self.assertEqual([r["status"] for r in data["coverage"]["rules"]][-2:],
+                                     ["unsupported", "invalid"])
+                else:
+                    self.assertEqual(data["ir"]["grid_dbu"], 10)
+                    self.assertEqual(data["ir"]["rules"][0]["minimum_dbu"], 290)
+                    self.assertEqual(data["gate"]["derived"]["min_pitch"]["m"]["min_pitch"], 0.325)

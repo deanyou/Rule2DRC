@@ -64,3 +64,40 @@ def normalize(spec, *, legacy=False):
             rule["threshold"] = float(count * grid / 1000)
         result.append(rule)
     return dict(spec, rules=result, grid_nm=float(grid), dbu_nm=float(dbu))
+
+
+def compile_ir(spec):
+    """One row per source rule. Categories are labels, not unique keys."""
+    spec = normalize(spec)
+    dbu = Fraction(str(spec["dbu_nm"]))
+    grid = Fraction(str(spec["grid_nm"]))
+    rows = []
+    for index, rule in enumerate(spec["rules"]):
+        kind = rule["type"]
+        row = {"index": index, "type": kind, "layer": rule["layer"],
+               "category": rule.get("category", ""), "other_layer": rule.get("other_layer")}
+        if kind != "no_overlap":
+            units = Fraction(str(rule["threshold"])) * 1000 / dbu
+            if units.denominator != 1:
+                raise ValueError("threshold lost precision in DBU conversion")
+            row["minimum_dbu"] = int(units)
+        rows.append(row)
+    return {"schema": "rule2drc.v1", "dbu_nm": spec["dbu_nm"],
+            "grid_dbu": int(grid / dbu), "layers": spec["layers"], "rules": rows}
+
+
+def coverage(spec):
+    rows = spec.get("rules") if isinstance(spec, dict) else None
+    if not isinstance(rows, list):
+        rows = []
+    details = []
+    for index, rule in enumerate(rows):
+        try:
+            normalize(dict(spec, rules=[rule]))
+            status = "supported"
+        except (ValueError, OverflowError):
+            kind = rule.get("type") if isinstance(rule, dict) else None
+            status = "unsupported" if isinstance(kind, str) and kind not in CORE else "invalid"
+        details.append({"index": index, "status": status})
+    return {"total": len(rows), "supported": sum(r["status"] == "supported" for r in details),
+            "rules": details}

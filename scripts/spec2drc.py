@@ -2,56 +2,13 @@
 # Usage: python spec2drc.py <spec.yaml> [--output <output.drc>]
 
 import yaml
+import json
 import sys
 import argparse
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from rule_ir import normalize
-
-# KLayout DRC DSL templates for each rule type
-RULE_TEMPLATES = {
-    "width_min": """
-{name}.width({threshold}.um).output("{category}", "{desc}")""",
-
-    "width_max": """
-{sized_name} = {name}.sized(-{threshold}.um / 2).sized({threshold}.um / 2)
-{sized_name}.output("{category}", "{desc}")""",
-
-    "spacing": """
-{name}.separation({other}.separation, {threshold}.um).output("{category}", "{desc}")""",
-
-    "spacing_self": """
-{name}.space({threshold}.um).output("{category}", "{desc}")""",
-
-    "enclosed": """
-{name}.enclosed({other}.separation, {threshold}.um).output("{category}", "{desc}")
-({name} - {other}.separation).output("{category}", "{desc} not inside {other}")""",
-
-    "inside": """
-({name} - {other}.separation).output("{category}", "{desc}")""",
-
-    "overlap": """
-({name} & {other}).output("{category}", "{desc}")""",
-
-    "no_overlap": """
-({name} & {other}).output("{category}", "{desc}")""",
-
-    "separation": """
-{name}.separation({other}, {threshold}.um).output("{category}", "{desc}")""",
-
-    "extension": """
-({name} - {other}.sized({threshold}.um)).output("{category}", "{desc}")""",
-
-    "area_min": """
-{name}.area({threshold}.um²).output("{category}", "{desc}")""",
-
-    "area_max": """
-{name}.area < {threshold}.um²).output("{category}", "{desc}")""",
-
-    "multi_layer_check": """
-{expression}.output("{category}", "{desc}")""",
-}
+from rule_ir import CORE, LEGACY, compile_ir, coverage, normalize
 
 
 def load_spec(spec_path: Path) -> dict:
@@ -60,6 +17,7 @@ def load_spec(spec_path: Path) -> dict:
 
 
 def generate_drc(spec: dict) -> str:
+    spec = normalize(spec, legacy=True)
     title = spec.get("title", spec.get("id", "DRC Check"))
     layers = spec.get("layers", {})
     rules = spec.get("rules", [])
@@ -182,11 +140,17 @@ def main():
     parser.add_argument("--no-gate", action="store_true", help="Skip the pre-generation interface gate")
     parser.add_argument("--gate-only", action="store_true", help="Run the interface gate and exit without generating")
     parser.add_argument("--scenario", help="Scenario assumptions YAML (default: <spec stem>.scenario.yaml next to the spec)")
+    parser.add_argument("--report-json", action="store_true",
+                        help="Output validation, coverage, rule IR and bounds only")
     args = parser.parse_args()
+    if args.report_json:
+        if args.output or args.no_gate:
+            parser.error("--report-json requires the gate and stdout")
+        args.gate_only = True
 
     if args.list_rules:
         print("Supported rule types:")
-        for rt in sorted(RULE_TEMPLATES.keys()):
+        for rt in sorted(CORE + LEGACY if args.no_gate else CORE):
             print(f"  {rt}")
         return
 
@@ -202,6 +166,9 @@ def main():
     try:
         return compile_spec(args, spec_path)
     except (ValueError, yaml.YAMLError, OverflowError) as exc:
+        if args.report_json:
+            print(json.dumps({"status": "invalid", "error": str(exc),
+                              "coverage": getattr(args, "coverage", None)}))
         print(f"gate: B_rule_domain INVALID: {exc}", file=sys.stderr)
         if args.output and not args.gate_only:
             Path(args.output).unlink(missing_ok=True)
@@ -209,7 +176,10 @@ def main():
 
 
 def compile_spec(args, spec_path):
-    spec = normalize(load_spec(spec_path), legacy=args.no_gate)
+    raw = load_spec(spec_path)
+    if args.report_json:
+        args.coverage = coverage(raw)
+    spec = normalize(raw, legacy=args.no_gate)
 
     if args.no_gate:
         print("gate: skipped (--no-gate)", file=sys.stderr)
@@ -217,6 +187,11 @@ def compile_spec(args, spec_path):
         gate = _load_gate()
         scenario_path, scenario = _load_scenario(gate, spec_path, args.scenario)
         result = gate.run_gate(spec, scenario)
+        if args.report_json:
+            print(json.dumps({"status": "passed" if result["passed"] else "failed",
+                              "coverage": args.coverage, "ir": compile_ir(spec),
+                              "gate": result}, allow_nan=False))
+            return 0 if result["passed"] else 2
         print(f"gate: spec {result['spec']}", file=sys.stderr)
         if scenario_path is None:
             print("gate: no scenario file in effect, the checks run on the rules alone", file=sys.stderr)

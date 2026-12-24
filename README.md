@@ -233,7 +233,7 @@ pip install 'rule2drc[gate]'
 - 只查接口层面的一致性。不是 DRC 运行，不查版图。
 - 没有验证规则跟真实工艺手册一致。
 - 预算是假设。UNSAT 只说明这套假设下拼不起来。
-- `expression` 规则没有语义，只标记为 unsupported，不参与检查。
+- 默认仅接受 width_min、spacing_self、enclosed、separation、no_overlap。旧模板仅可对可信输入显式使用 `--no-gate`，仍验证字段。
 
 ## News
 
@@ -421,3 +421,19 @@ This generates one DRC script per problem in both context settings, evaluates th
 ## License
 
 MIT
+
+### 整数网格和规则报告
+
+在 spec 顶层指定 `dbu_nm`（默认 1）与 `grid_nm`（默认一个 DBU，必须为 DBU 整数倍）。
+阈值与预算单位为 μm。最小值逐条向上取整到制造网格，预算不向上放宽。
+生成脚本使用取整后的阈值。输入版图自身是否对齐网格需要额外检查。
+
+```sh
+python scripts/spec2drc.py examples/analog_comprehensive_spec.yaml --report-json
+python tests/test_spec_gate.py
+python -m unittest discover -s tests -p 'test_grid.py'
+```
+
+JSON 的 coverage 按源规则序号统计可建模性，同名 category 不合并。
+ir 使用整数 DBU。gate.derived 使用 μm，含最小 pitch 和外层宽度。
+报告要求全部检查通过才返回 0。覆盖率不代表版图通过率。
