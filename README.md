@@ -515,3 +515,27 @@ python -m unittest discover -s tests -v
   未建模层、器件端子、原理图等价性、非正交边、非规则阵列自动分组和签核不在保证范围内。
 
 [实测数据与运行命令](benchmarks/window.md)
+
+### P1.7 自动提案与独立回读
+
+按 P1.6 步骤编译新版桥接程序并设置 RECT_CHECK 和 SKY130_CELLS。旧版桥接程序不支持 sweep。
+用以下命令检查整个样本集，输出目录必须不存在。
+
+```sh
+python scripts/cell_audit.py "$SKY130_CELLS" /tmp/hd-audit --native "$RECT_CHECK"
+python scripts/gds_window.py examples/sky130_repair.yaml \
+  "$SKY130_CELLS/inv/sky130_fd_sc_hd__inv_1.gds" --window 1 2550 1379 3000 \
+  --native "$RECT_CHECK" --auto --steps 4 --cap 256 --export /tmp/checked.gds
+```
+
+自动模式沿网格尝试单对象、刚性阵列和平移方向相反的两组对象。在预算内选通过检查且总位移最小的候选。
+blocked 只表示本轮没找到能接受的提案。clean 表示原样通过。自动模式仍需人工审阅。
+按变动层重算相关规则，并与完整结果逐条核对。Rust 扫描线复核分量之间的间距、分离与禁交。
+密集情况下活动集合仍可退化到二次复杂度。
+
+导出将所选顶层展平，在临时文件重新解码并比较已建模层的连通分量几何、网名与规则结果，通过后才创建新文件。
+不保证原始层级、属性或未建模电气关系等价。不得覆盖原 GDS。三条示例修复规则不含探针配置中的跨层负例。
+
+矩形有界平移先按总 L1 预算排除不可能的方向，再传播必要位移区间。
+仅当候选达到区间代价下界并通过所有谓词时直接接受，否则交给进程内复用的 Z3 Solver。
+扩边及无预算路径沿用 Optimize。脚本 joint_z3_bench.py 的 counts 分开统计 interval 与 incremental_z3。
