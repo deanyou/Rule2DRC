@@ -64,7 +64,7 @@ def build_env(interfaces):
     for node in interfaces["nodes"].values():
         for field in node.get("fields", {}):
             if field not in env:
-                env[field] = z3.Real(field)
+                env[field] = z3.Int(field) * z3.RealVal(str(interfaces["grid_nm"])) / 1000
     return env
 
 

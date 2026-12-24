@@ -147,10 +147,8 @@ def missing_z3_fails_closed(tmp):
     env = build_env()
     env.pop("PYTHONPATH", None)
     env.pop("GATE_Z3_PATH", None)
-    probe = subprocess.run([sys.executable, "-c", "import z3"], env=env, capture_output=True, text=True)
-    if probe.returncode == 0:
-        print("     (skipped: z3 is importable in a clean environment)")
-        return
+    (tmp / "z3.py").write_text("raise ImportError('simulated missing z3')\n")
+    env["PYTHONPATH"] = str(tmp)
     proc = subprocess.run(
         [sys.executable, str(SPEC2DRC), str(EXAMPLES / "sky130_m1_rules.yaml")],
         cwd=str(ROOT),

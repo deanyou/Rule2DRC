@@ -6,6 +6,9 @@ import sys
 import argparse
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from rule_ir import normalize
+
 # KLayout DRC DSL templates for each rule type
 RULE_TEMPLATES = {
     "width_min": """
@@ -173,7 +176,7 @@ def _load_scenario(gate, spec_path, scenario_arg):
 
 def main():
     parser = argparse.ArgumentParser(description="Generate KLayout DRC script from structured spec")
-    parser.add_argument("spec", help="Path to YAML spec file")
+    parser.add_argument("spec", nargs="?", help="Path to YAML spec file")
     parser.add_argument("-o", "--output", help="Output DRC file path (default: stdout)")
     parser.add_argument("--list-rules", action="store_true", help="List supported rule types")
     parser.add_argument("--no-gate", action="store_true", help="Skip the pre-generation interface gate")
@@ -191,8 +194,22 @@ def main():
         print("gate: --no-gate and --gate-only cannot be combined", file=sys.stderr)
         return 4
 
+    if not args.spec:
+        parser.error("spec required")
     spec_path = Path(args.spec)
-    spec = load_spec(spec_path)
+    if args.output and Path(args.output).resolve() == spec_path.resolve():
+        parser.error("output would overwrite spec")
+    try:
+        return compile_spec(args, spec_path)
+    except (ValueError, yaml.YAMLError, OverflowError) as exc:
+        print(f"gate: B_rule_domain INVALID: {exc}", file=sys.stderr)
+        if args.output and not args.gate_only:
+            Path(args.output).unlink(missing_ok=True)
+        return 2
+
+
+def compile_spec(args, spec_path):
+    spec = normalize(load_spec(spec_path), legacy=args.no_gate)
 
     if args.no_gate:
         print("gate: skipped (--no-gate)", file=sys.stderr)
@@ -210,7 +227,7 @@ def main():
         if result["blocked"]:
             for line in gate.format_block(result):
                 print(line, file=sys.stderr)
-            if args.output:
+            if args.output and not args.gate_only:
                 target = Path(args.output)
                 if target.exists():
                     target.unlink()

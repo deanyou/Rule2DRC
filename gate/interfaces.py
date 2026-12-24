@@ -3,7 +3,7 @@ from pathlib import Path
 import yaml
 
 UNIT = "um"
-SUPPORTED_TYPES = ("width_min", "spacing_self", "enclosed", "separation", "no_overlap")
+from rule_ir import CORE as SUPPORTED_TYPES, normalize, positive
 
 REQUIRED_FIELDS = {
     "width_min": ("layer", "threshold"),
@@ -59,10 +59,7 @@ def rule_object_name(rule, index, used):
 
 
 def _threshold_field(rule, fallback):
-    category = rule.get("category")
-    if category:
-        return "t_" + str(category)
-    return "t_" + fallback
+    return f"t_rule_{rule['_index']}"
 
 
 def _node(owner, name, kind, fields, bounds, conditions, meta):
@@ -246,14 +243,25 @@ def _design_controls_node(scenario, owner):
 
 
 def build_interfaces(spec, scenario=None):
-    if not isinstance(spec, dict):
-        spec = {}
+    spec = normalize(spec)
     owner = spec_owner(spec)
-    scenario = scenario or {}
+    if scenario is None:
+        scenario = {}
+    if not isinstance(scenario, dict):
+        raise ValueError("invalid scenario")
+    for key in ("pitch_budgets", "outer_width_budgets"):
+        budgets = scenario.get(key, {})
+        if not isinstance(budgets, dict):
+            raise ValueError(f"invalid {key}")
+        for layer, value in budgets.items():
+            if layer not in spec["layers"]:
+                raise ValueError(f"unknown budget layer {layer}")
+            positive(value, key)
     nodes = {}
     used = set()
     for index, rule in enumerate(spec.get("rules") or []):
         rtype = rule.get("type")
+        rule = dict(rule, _index=index)
         name = rule_object_name(rule, index, used)
         unit = threshold_unit(rule)
         missing = _missing_fields(rule, rtype)
@@ -280,6 +288,7 @@ def build_interfaces(spec, scenario=None):
         nodes[f"{owner}:{name}"] = node
     nodes[f"{owner}:design_controls"] = _design_controls_node(scenario, owner)
     return {
+        "grid_nm": spec["grid_nm"],
         "spec": owner,
         "title": spec.get("title"),
         "scenario": {
