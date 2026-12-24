@@ -176,7 +176,13 @@ class Window:
                 if type(i) is not int or i in touched or i not in self.local:
                     raise ValueError("invalid or repeated object")
                 touched.add(i)
-                polys[i] = polys[i].moved(dx, dy)
+                if "edge" in move:
+                    from .edges import edit
+                    if self.layers[i] in self.vias:
+                        raise ValueError("cut resizing forbidden")
+                    polys[i] = edit(polys[i],move["edge"],dx,dy)
+                else:
+                    polys[i] = polys[i].moved(dx, dy)
                 if any(not inside(p.bbox(), self.box) for p in (self.polys[i], polys[i])):
                     raise ValueError("boundary object locked")
         for array in self.arrays():

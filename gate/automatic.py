@@ -1,4 +1,4 @@
-"""Local grid proposals and non-destructive, read-back checked flat exports."""
+"""Local grid proposals and non-destructive, read-back checked hierarchical exports."""
 from itertools import combinations
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -51,7 +51,9 @@ def automatic(w, worker, steps=4, cap=256):
     failed = {r["index"] for r in rows if not r["klayout"]}
     if not failed:
         return dict(status="clean",before=rows,moves=[])
-    options = list(candidates(w,failed,steps,cap))
+    from .edges import targeted, relocate
+    from itertools import chain, islice
+    options = list(islice(chain(relocate(w,failed), targeted(w,failed), candidates(w,failed,steps,cap)),cap))
     if not options:
         return dict(status="blocked",before=rows,error="no editable objects")
     return dict(select(w,options,worker),generated=len(options))
@@ -76,27 +78,39 @@ def export_verified(source, dest, spec, w, moves, worker):
     layout = k.Layout()
     layout.read(str(source))
     cell = layout.cell(w.top)
-    cell.flatten(-1,False)
+    def hierarchy(ly):
+        return {c.name: sorted((ly.cell(inst.cell_index).name,str(inst.cplx_trans),
+                                inst.na,inst.nb,str(inst.a),str(inst.b))
+                               for inst in c.each_inst()) for c in ly.each_cell()}
+    original_tree = hierarchy(layout)
+    pending = []
+    index = 0
     for name,pair in spec["layers"].items():
-        edits = {}
-        for i,layer in enumerate(w.layers):
-            if layer == name and w.polys[i] != after[i]:
-                key = str(w.polys[i])
-                if key in edits:
-                    raise ValueError("ambiguous duplicate geometry")
-                edits[key] = after[i]
-        if not edits:
+        layer = layout.find_layer(*pair)
+        if layer is None:
             continue
-        shapes = cell.shapes(layout.find_layer(*pair))
-        matches = [(s.dup(),str(s.polygon)) for s in shapes.each()
-                   if not s.is_text() and str(s.polygon) in edits]
-        if len(matches)!=len(edits) or {key for _,key in matches}!=set(edits):
-            raise ValueError("ambiguous flattened mapping")
-        for shape,key in matches:
-            shape.polygon = edits[key]
+        it = cell.begin_shapes_rec(layer)
+        while not it.at_end():
+            shape = it.shape()
+            if not shape.is_text():
+                trans = it.trans()
+                if shape.polygon.transformed(trans) != w.polys[index]:
+                    raise ValueError("stale source")
+                if w.polys[index] != after[index]:
+                    pending.append((shape.dup(),after[index].transformed(trans.inverted())))
+                index += 1
+            it.next()
+    if index != len(after):
+        raise ValueError("source changed")
+    for shape,poly in pending:
+        shape.polygon = poly
     with TemporaryDirectory(dir=dest.parent) as folder:
         tmp = Path(folder)/"verified.gds"
         layout.write(str(tmp))
+        decoded = k.Layout()
+        decoded.read(str(tmp))
+        if hierarchy(decoded) != original_tree:
+            raise ValueError("hierarchy changed")
         b = w.box
         fresh = Window(tmp,spec,[b.left,b.bottom,b.right,b.top],w.top)
         if signature(fresh,fresh.polys) != signature(w,after):

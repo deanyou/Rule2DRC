@@ -51,3 +51,28 @@ class IncrementalTests(unittest.TestCase):
             export_verified(source,dest,spec,w,result["moves"],worker)
             with self.assertRaises(ValueError):
                 export_verified(source,dest,spec,w,result["moves"],worker)
+
+    @unittest.skipUnless(os.getenv("SKY130_CELLS") and os.getenv("RECT_CHECK"),"external fixtures")
+    def test_nested_repairs(self):
+        import klayout.db as k
+        from gate.automatic import automatic, export_verified
+        from gate.window import Window
+        spec = load_yaml(Path(__file__).resolve().parents[1]/"examples/sky130_repair.yaml")
+        with tempfile.TemporaryDirectory() as folder, Worker(os.environ["RECT_CHECK"]) as worker:
+            for name,cost in [("dfxtp_1",35),("dfxtp_2",35),("mux4_1",15)]:
+                layout = k.Layout()
+                layout.read(str(Path(os.environ["SKY130_CELLS"])/name.split("_")[0]/f"sky130_fd_sc_hd__{name}.gds"))
+                child = layout.top_cell()
+                wrapper = layout.create_cell("wrapper")
+                wrapper.insert(k.CellInstArray(child.cell_index(),k.Trans(1,False,10000,1000)))
+                src = Path(folder)/(name+".gds")
+                dst = Path(folder)/(name+"_out.gds")
+                layout.write(str(src))
+                w = Window(src,spec,[0,0,20000,20000])
+                result = automatic(w,worker,steps=2,cap=32)
+                self.assertEqual(result["cost_dbu"],cost)
+                export_verified(src,dst,spec,w,result["moves"],worker)
+                read = k.Layout()
+                read.read(str(dst))
+                self.assertEqual(read.top_cell().name,"wrapper")
+                self.assertEqual(len(list(read.top_cell().each_inst())),1)

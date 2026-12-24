@@ -74,6 +74,7 @@ def reduced(grid, modes, bounds, boxes, limit):
     """
     from .repair import check
     edges = []
+    ambiguous = []
     for rule, ids in bounds:
         kind = rule["type"]
         if kind == "width_min":
@@ -97,6 +98,8 @@ def reduced(grid, modes, bounds, boxes, limit):
                 return {"status":"unsat"}
             if len(live)==1:
                 edges.extend(live)
+            else:
+                ambiguous.append(live)
     hi = [0 if mode=="lock" else limit//grid*grid for mode in modes for _ in range(2)]
     lo = [-v for v in hi]
     for _ in range(len(lo)):
@@ -112,7 +115,26 @@ def reduced(grid, modes, bounds, boxes, limit):
                 hi[u] = hi[v]-c
                 changed = True
         if not changed:
-            break
+            # A direction needs at least c units on its two axes. Other
+            # coordinates must still pay their own mandatory displacement.
+            mins = [max(l,-h,0) for l,h in zip(lo,hi)]
+            remaining = limit-sum(mins)
+            if remaining < 0:
+                return {"status":"unsat"}
+            pending = []
+            for options in ambiguous:
+                live = [(u,v,c) for u,v,c in options
+                        if c <= min(hi[v]-lo[u],remaining+mins[u]+mins[v])]
+                if not live:
+                    return {"status":"unsat"}
+                if len(live)==1:
+                    edges.extend(live)
+                    changed = True
+                else:
+                    pending.append(live)
+            ambiguous = pending
+            if not changed:
+                break
     delta = [max(l,min(0,h)) for l,h in zip(lo,hi)]
     cost = sum(map(abs,delta))
     if cost > limit:
