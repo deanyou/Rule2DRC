@@ -437,3 +437,27 @@ python -m unittest discover -s tests -p 'test_grid.py'
 JSON 的 coverage 按源规则序号统计可建模性，同名 category 不合并。
 ir 使用整数 DBU。gate.derived 使用 μm，含最小 pitch 和外层宽度。
 报告要求全部检查通过才返回 0。覆盖率不代表版图通过率。
+
+### 单规则矩形修复样本
+
+```sh
+python scripts/repair_samples.py examples/analog_comprehensive_spec.yaml --per-rule 10 > samples.jsonl
+python -m unittest discover -s tests
+```
+
+先检查整个 spec 和同名场景预算，再按单条规则构造边界合法矩形并扰动。
+每行包含原始规则序号、DBU、合法样本、违规样本、修复动作、代价和修复结果。
+只在进程退出码为 0 时消费完整文件。测试可选安装 klayout-pya extra 复核几何。
+
+Python 接口 `gate.repair.solve(rule, boxes, grid, locked=False, limit=None)`
+接收 IR 中的一条规则、整数 DBU 坐标 [左, 下, 右, 上] 列表与 grid_dbu。
+返回 clean、repaired、unsat 或 unknown。locked 锁定可编辑的矩形，limit 限制总编辑代价。
+Z3 在以下动作内最小化 L1 代价，等价解按参数顺序择优。
+
+- width_min 向外扩展唯一矩形。enclosed 固定第一个内层矩形，扩展第二个外层矩形。
+  参数依次是左、下、右、上四条边的非负外扩量。
+- spacing_self、separation 和 no_overlap 固定第一个矩形，平移第二个，参数为 dx、dy。
+  间距采用 L∞，相切允许用于 no_overlap。同层间距样本只生成正间隙。
+  最小宽度或间距仅一个网格时无法构造正的次阈值样本，会报错。
+
+这是独立矩形的局部标签。斜向距离、合并多边形、相邻规则、网络连通性与签核不在保证范围内。
