@@ -1,10 +1,22 @@
 """GDS DBU polygon windows with immutable external context and physical net guards."""
 from collections import defaultdict
 from fractions import Fraction
-from itertools import combinations
-import klayout.db as k
 
+import klayout.db as k
 from rule_ir import compile_ir
+
+
+def nearby(ids, polys):
+    active = []
+    for i in sorted(ids, key=lambda i: polys[i].bbox().left):
+        box = polys[i].bbox()
+        active = [j for j in active if polys[j].bbox().right >= box.left]
+        for j in active:
+            if polys[j].bbox().touches(box):
+                yield j,i
+        active.append(i)
+
+
 
 
 def region(polys):
@@ -38,7 +50,7 @@ def topology(layers, polys, vias, pins):
         parent[b] = a
 
     for layer, ids in groups.items():
-        for i, j in combinations(ids, 2):
+        for i, j in nearby(ids, polys):
             if not polys[i].bbox().touches(polys[j].bbox()):
                 continue
             if not k.Region(polys[i]).interacting(k.Region(polys[j])).is_empty():

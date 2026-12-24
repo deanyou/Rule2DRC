@@ -7,6 +7,28 @@ fn rect(v: &[i64]) -> Rect {
     Rect {x:v[0] as f64, y:v[1] as f64, width:(v[2]-v[0]) as f64, height:(v[3]-v[1]) as f64}
 }
 
+// Each record is [component, left, bottom, right, top]. Equal groups never interact.
+fn sweep(v: &[i64]) -> bool {
+    let d = v[0];
+    assert!(d >= 0 && (v.len()-1)%5 == 0);
+    let mut events: Vec<_> = v[1..].chunks_exact(5).collect();
+    events.sort_unstable_by_key(|b| b[1]);
+    let mut active: Vec<&[i64]> = Vec::new();
+    for b in events {
+        let r = rect(&b[1..]);
+        active.retain(|a| a[3]+d > b[1]);
+        for a in &active {
+            if a[0] != b[0] {
+                let halo = Rect { x:(a[1]-d) as f64, y:(a[2]-d) as f64,
+                    width:(a[3]-a[1]+2*d) as f64, height:(a[4]-a[2]+2*d) as f64 };
+                if halo.overlap(&r) > 0.0 { return false; }
+            }
+        }
+        active.push(b);
+    }
+    true
+}
+
 fn main() {
     let mut out = io::BufWriter::new(io::stdout().lock());
     let mut batch = Vec::new();
@@ -24,8 +46,14 @@ fn main() {
         let mut fields = line.split_whitespace();
         let kind = fields.next().unwrap();
         let v: Vec<i64> = fields.map(|x| x.parse().unwrap()).collect();
-        assert_eq!(v.len(), if kind == "width_min" {5} else {9});
+        if kind != "sweep" {
+            assert_eq!(v.len(), if kind == "width_min" {5} else {9});
+        }
         assert!(v.iter().all(|n| n.unsigned_abs() <= 1 << 48));
+        if worker && kind == "sweep" {
+            batch.push(b'0' + u8::from(sweep(&v)));
+            continue;
+        }
         let d = v[0] as f64;
         assert!(d >= 0.0);
         let a = rect(&v[1..]);

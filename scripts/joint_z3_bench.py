@@ -32,6 +32,7 @@ def batch(args):
                              ["lock", "move", "move", "lock"], limit=budget)
         times.append(perf_counter()-start)
         counts[result["status"]] += 1
+        counts[result.get("engine","other")] += 1
         if result["status"] != ("unsat" if index % 2 else "repaired"):
             raise RuntimeError((index, result))
         if "after" in result:

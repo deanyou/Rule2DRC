@@ -1,5 +1,4 @@
 """Full-context pass/fail differential for the five Rule IR predicates."""
-from itertools import combinations
 import klayout.db as k
 from .window import region, rects
 
@@ -34,27 +33,37 @@ def covered(box, outer):
                max(0, min(box.top,b.top)-max(box.bottom,b.bottom)) for b in outer) == box.area()
 
 
-def native_pairs(worker, rule, pairs):
-    """Compare exact rectangle pairs of the polygon decomposition, in bounded frames."""
-    rows, expected = [], []
-    d = rule.get("minimum_dbu", 0)
-    for a,b in pairs:
-        rows.append(f"{rule['type']} {d} {a.left} {a.bottom} {a.right} {a.top} "
-                    f"{b.left} {b.bottom} {b.right} {b.top}")
-        expected.append("1" if clear(a,b,d) else "0")
-        if len(rows) == 4096:
-            worker.verify(rows, expected)
-            rows, expected = [], []
-    if rows:
-        worker.verify(rows, expected)
+def indexed(groups, d, worker):
+    events = sorted(((i,b) for i,g in enumerate(groups) for b in g),
+                                           key=lambda x:x[1].left)
+    active = []
+    ok = True
+    for i,b in events:
+        active = [(j,a) for j,a in active if a.right+d > b.left]
+        if any(i != j and not clear(a,b,d) for j,a in active):
+            ok = False
+            break
+        active.append((i,b))
+    if worker:
+        coords = " ".join(f"{i} {b.left} {b.bottom} {b.right} {b.top}" for i,b in events)
+        worker.verify([f"sweep {d} {coords}"],["1" if ok else "0"])
+    return ok
 
 
-def differential(window, polys, worker=None):
+def differential(window, polys, worker=None, *, baseline=None, dirty=None):
+    if baseline is not None:
+        if dirty is None:
+            raise ValueError("dirty layers required")
+        relevant = [r for r in window.ir["rules"]
+                    if r["layer"] in dirty or r["other_layer"] in dirty]
+    else:
+        relevant = window.ir["rules"]
+    used = {v for r in relevant for v in (r["layer"],r["other_layer"]) if v}
     by_layer = {layer: region([p for i,p in enumerate(polys) if window.layers[i] == layer])
-                for layer in window.ir["layers"]}
+                for layer in used}
     parts = {layer: [rects(p) for p in reg.each()] for layer,reg in by_layer.items()}
-    rows = []
-    for rule in window.ir["rules"]:
+    rows = list(baseline) if baseline is not None else [None]*len(relevant)
+    for rule in relevant:
         layer, other = rule["layer"], rule["other_layer"]
         kind = rule["type"]
         d = rule.get("minimum_dbu", 0)
@@ -65,8 +74,7 @@ def differential(window, polys, worker=None):
             predicted = scan(left,d,False)
         elif kind == "spacing_self":
             reference = a.space_check(d, False, k.Region.Square).is_empty()
-            predicted = scan(left,d,True) and all(clear(x,y,d)
-                for p,q in combinations(parts[layer],2) for x in p for y in q)
+            predicted = indexed(parts[layer],d,worker) and scan(left,d,True)
         else:
             b = by_layer[other]
             right = [box for part in parts[other] for box in part]
@@ -79,16 +87,10 @@ def differential(window, polys, worker=None):
                     reference = reference and a.separation_check(b,d,False,k.Region.Square).is_empty()
                 elif kind != "no_overlap":
                     raise ValueError("unhandled predicate")
-                predicted = all(clear(x,y,d) for x in left for y in right)
-        if worker and kind in ("spacing_self","no_overlap","separation"):
-            if kind == "spacing_self":
-                pairs = ((x,y) for p,q in combinations(parts[layer],2) for x in p for y in q)
-            else:
-                pairs = ((x,y) for x in left for y in right)
-            native_pairs(worker, rule, pairs)
-        rows.append(dict(index=rule["index"], type=kind, klayout=reference,
+                predicted = indexed([left,right],d,worker)
+        rows[rule["index"]] = dict(index=rule["index"], type=kind, klayout=reference,
                          scan=predicted, agree=reference == predicted,
-                         applicable=bool(left) and (not other or bool(parts[other]))))
+                         applicable=bool(left) and (not other or bool(parts[other])))
     return rows
 
 
@@ -109,7 +111,10 @@ def select(window, candidates, worker=None):
         except ValueError as exc:
             result["rejected"].append(dict(index=index, reason=str(exc)))
             continue
-        rows = differential(window, after, worker)
+        dirty = {window.layers[i] for move in moves for i in move["ids"]}
+        rows = differential(window, after, worker, baseline=before, dirty=dirty)
+        if rows != differential(window, after):
+            raise RuntimeError("incremental and full reports disagree")
         if not all(row["agree"] and row["klayout"] for row in rows):
             result["rejected"].append(dict(index=index, reason="DRC or divergence", checks=rows))
             continue

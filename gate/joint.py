@@ -69,6 +69,23 @@ def solve_joint(ir, layers, boxes, modes, *, hosts=None, limit=None):
     if limit is not None and (type(limit) is not int or limit < 0):
         raise ValueError("invalid budget")
     bounds = bindings(ir, layers, hosts or {})
+    if not violations(bounds, boxes):
+        return {"status": "clean"}
+    if limit is not None and all(m in ("lock","move") for m in modes):
+        from .incremental import template, reduced
+        predicates = tuple((r["type"], r.get("minimum_dbu",0), ids) for r,ids in bounds)
+        result = reduced(grid,modes,bounds,boxes,limit)
+        if result is None:
+            result = template(grid,tuple(modes),predicates).query(boxes,limit)
+            result["engine"] = "incremental_z3"
+        else:
+            result["engine"] = "interval"
+        if "after" in result:
+            report = audit(bounds, boxes, result["after"], grid)
+            if not report["accepted"]:
+                return {"status":"blocked", "audit":report}
+            result["audit"] = report
+        return result
     opt = z3.Optimize()
     opt.set(timeout=5000)
     variables, geometry = [], []
@@ -85,8 +102,6 @@ def solve_joint(ir, layers, boxes, modes, *, hosts=None, limit=None):
             l, b, r, t = [step(a) for a in "lbrt"]
             opt.add(l >= 0, b >= 0, r >= 0, t >= 0)
         geometry.append([x+dx-l, y+dy-b, u+dx+r, v+dy+t])
-    if not violations(bounds, boxes):
-        return {"status": "clean"}
     for rule, ids in bounds:
         opt.add(_valid(rule, [geometry[i] for i in ids]))
     cost = sum((z3.Abs(p) for p in variables), z3.IntVal(0))
