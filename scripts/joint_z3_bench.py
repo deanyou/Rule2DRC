@@ -8,11 +8,19 @@ import random
 
 from joint_bench import fixture, scene
 from gate.joint import solve_joint
-from gate.native import compare
+from gate.native import Worker, compare
+from multiprocessing.util import Finalize
+
+
+worker = None
 
 
 def batch(args):
+    global worker
     data, binary = args
+    if worker is None:
+        worker = Worker(binary)
+        Finalize(None, worker.close, exitpriority=10)
     ir, bounds = fixture()
     counts = Counter()
     times = []
@@ -31,7 +39,7 @@ def batch(args):
                 raise RuntimeError("unexpected optimum")
             scenes.append(result["after"])
     if scenes:
-        counts["native_predicates"] = compare(binary, bounds, scenes)
+        counts["native_predicates"] = compare(worker, bounds, scenes)
     return counts, times
 
 
@@ -56,6 +64,8 @@ if __name__ == "__main__":
         for counts, durations in pool.imap_unordered(batch, batches(args)):
             totals.update(counts)
             latency.extend(durations)
+        pool.close()
+        pool.join()
     wall = perf_counter()-start
     latency.sort()
     print(json.dumps(dict(count=args.count, workers=args.workers, seed=args.seed,

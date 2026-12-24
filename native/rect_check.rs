@@ -9,8 +9,18 @@ fn rect(v: &[i64]) -> Rect {
 
 fn main() {
     let mut out = io::BufWriter::new(io::stdout().lock());
+    let mut batch = Vec::new();
+    let worker = std::env::args().nth(1).as_deref() == Some("--worker");
     for line in io::stdin().lock().lines() {
         let line = line.unwrap();
+        if worker && line.starts_with('@') {
+            assert_eq!(line[1..].parse::<usize>().unwrap(), batch.len());
+            out.write_all(&batch).unwrap();
+            writeln!(out).unwrap();
+            out.flush().unwrap();
+            batch.clear();
+            continue;
+        }
         let mut fields = line.split_whitespace();
         let kind = fields.next().unwrap();
         let v: Vec<i64> = fields.map(|x| x.parse().unwrap()).collect();
@@ -30,6 +40,10 @@ fn main() {
                 _ => panic!("unknown rule"),
             }
         };
-        writeln!(out, "{}", u8::from(ok)).unwrap();
+        if worker {
+            batch.push(b'0' + u8::from(ok));
+        } else {
+            writeln!(out, "{}", u8::from(ok)).unwrap();
+        }
     }
 }

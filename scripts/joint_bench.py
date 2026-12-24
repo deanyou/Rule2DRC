@@ -9,7 +9,8 @@ from time import perf_counter as now
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from gate.joint import audit, bindings, finite_moves
-from gate.native import compare
+from gate.native import Worker, compare
+from contextlib import nullcontext
 from rule_ir import compile_ir
 
 
@@ -88,6 +89,7 @@ def run(count, binary, seed, output=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--oneshot", action="store_true")
     parser.add_argument("--native", required=True)
     parser.add_argument("--count", type=int, default=100000)
     parser.add_argument("--seed", type=int, default=42)
@@ -95,4 +97,5 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.count <= 0:
         parser.error("positive count required")
-    print(json.dumps(run(args.count, args.native, args.seed, args.jsonl), indent=2))
+    with (nullcontext(args.native) if args.oneshot else Worker(args.native)) as backend:
+        print(json.dumps(run(args.count, backend, args.seed, args.jsonl), indent=2))
