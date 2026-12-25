@@ -19,6 +19,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+policy = ["scikit-learn>=1.4"]
 ml = [
     "torch==2.9.0",
     "transformers==4.56.1",
@@ -26,6 +27,7 @@ ml = [
     "faiss-cpu>=1.13.2; sys_platform != 'darwin' or platform_machine != 'x86_64'",
 ]
 klayout-pya = [
+    "networkx>=3.0",
     "klayout==0.30.5",
 ]
 gate = [
