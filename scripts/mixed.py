@@ -61,8 +61,8 @@ def batch(job):
                 r=automatic(w,worker,steps=1,cap=4)
                 row["status"]=r["status"]
                 if r["status"]=="accepted":
-                    export_verified(inp,dst,spec,w,r["moves"],worker)
-                    if nets(Window(dst,spec,box))!=golden:
+                    fresh=export_verified(inp,dst,spec,w,r["moves"],worker)
+                    if nets(fresh)!=golden:
                         row["status"]="net_mismatch"
                     row["moves"]=r["moves"]
                     dst.unlink()
@@ -84,7 +84,7 @@ if __name__=="__main__":
     random.Random(42).shuffle(families)
     test=set(families[::5])
     jobs=[(root,binary,p,"test" if Path(p).parent.name in test else "train",94+(i<36)) for i,p in enumerate(paths)]
-    with Pool(8) as pool,open(out,"x") as f:
+    with Pool(int(__import__("os").environ.get("MIXED_WORKERS","8"))) as pool,open(out,"x") as f:
         for rows in pool.imap(batch,jobs):
             for row in rows:
                 print(json.dumps(row,separators=(",",":")),file=f)

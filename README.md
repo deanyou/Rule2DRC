@@ -580,3 +580,23 @@ gate.certificate.emit(candidate, reference, source) 接收包含 after 的候选
 它生成带三份输入摘要的 Lean 4 Int 比较定理。verify 调用本地 lean 并检查公理输出。
 formalgen_bridge 额外要求调用者提供与相同输入匹配的 FormalGen 验收记录及可导入的 formalgen 包。
 缺依赖或验收不通过时不能签发通过结果。证明范围只包括 Python 算出的具体间隙和锁定坐标比较，不涵盖提取算法、数学建模、最优性或 LVS。
+
+### P2.0 几何证明、晶体管对照与动作预测
+
+安装 gate、klayout-pya、policy 三个 extra，按 P1.6 准备 GDS 和同目录下的 SPICE，使用 Lean 4.19.0。
+
+```sh
+lean proofs/Geometry.lean
+python scripts/prove.py /tmp/Joint.lean
+lean /tmp/Joint.lean
+export INV_SPICE="$SKY130_CELLS/inv/sky130_fd_sc_hd__inv_1.spice"
+python tests/test_spec_gate.py
+python -Werror -m unittest discover -s tests
+python scripts/signals.py "$SKY130_CELLS" "$RECT_CHECK" > /tmp/signals.jsonl
+python scripts/policy.py /tmp/policy.jsonl
+MIXED_WORKERS=1 python scripts/mixed.py "$SKY130_CELLS" "$RECT_CHECK" /tmp/gds.jsonl
+gzip -c /tmp/gds.jsonl > /tmp/gds.jsonl.gz
+python scripts/mixed_report.py /tmp/gds.jsonl.gz
+```
+
+[验证报告](benchmarks/p20.md) · [内部信号线记录](datasets/signals.jsonl) · [模型逐例对照](datasets/policy.jsonl.gz)

@@ -56,10 +56,12 @@ def automatic(w, worker, steps=4, cap=256):
     via = list(relocate(w,failed))
     metal = list(landing_edits(w,failed))
     joint = [a+b for a in via for b in metal]
+    if len(metal)>1:
+        joint.insert(0,[m for group in metal for m in group])
     options = list(islice(chain(joint,via,metal, targeted(w,failed), candidates(w,failed,steps,cap)),cap))
     if not options:
         return dict(status="blocked",before=rows,error="no editable objects")
-    return dict(select(w,options,worker),generated=len(options))
+    return dict(select(w,options,worker,baseline=rows),generated=len(options))
 
 
 def signature(w, polys):
@@ -86,7 +88,8 @@ def export_verified(source, dest, spec, w, moves, worker):
                                 inst.na,inst.nb,str(inst.a),str(inst.b))
                                for inst in c.each_inst()) for c in ly.each_cell()}
     from .isolate import isolate
-    isolate(layout,cell,spec,w,after)
+    if not cell.is_leaf():
+        isolate(layout,cell,spec,w,after)
     original_tree = hierarchy(layout)
     pending = []
     index = 0
@@ -117,9 +120,10 @@ def export_verified(source, dest, spec, w, moves, worker):
         if hierarchy(decoded) != original_tree:
             raise ValueError("hierarchy changed")
         b = w.box
-        fresh = Window(tmp,spec,[b.left,b.bottom,b.right,b.top],w.top)
+        fresh = Window(tmp,spec,[b.left,b.bottom,b.right,b.top],w.top,decoded=decoded)
         if signature(fresh,fresh.polys) != signature(w,after):
             raise ValueError("readback component mismatch")
         if not all(r["agree"] and r["klayout"] for r in differential(fresh,fresh.polys,worker)):
             raise ValueError("readback DRC failed")
         os.link(tmp,dest)
+        return fresh

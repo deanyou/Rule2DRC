@@ -29,6 +29,8 @@ def clear(a, b, d):
 
 def covered(box, outer):
     # Disjoint trapezoids from merged Manhattan polygons.
+    if any(b.contains(box.p1) and b.contains(box.p2) for b in outer):
+        return True
     return sum(max(0, min(box.right,b.right)-max(box.left,b.left)) *
                max(0, min(box.top,b.top)-max(box.bottom,b.bottom)) for b in outer) == box.area()
 
@@ -94,9 +96,9 @@ def differential(window, polys, worker=None, *, baseline=None, dirty=None):
     return rows
 
 
-def select(window, candidates, worker=None):
+def select(window, candidates, worker=None, *, baseline=None):
     """Rank complete candidate move sets by total DBU translation and recheck full context."""
-    before = differential(window, window.polys, worker)
+    before = differential(window, window.polys, worker) if baseline is None else baseline
     result = {"before": before, "rejected": [], "status": "blocked"}
     if not all(row["agree"] for row in before):
         result["error"] = "baseline divergence"
@@ -105,12 +107,35 @@ def select(window, candidates, worker=None):
         result["status"] = "inspection"
         return result
     best = None
-    for index, moves in enumerate(candidates):
+    choices = enumerate(candidates)
+    if baseline is not None:
+        choices = sorted(choices,key=lambda item:sum(len(m["ids"])*sum(map(abs,m["delta"])) for m in item[1]))
+    for index, moves in choices:
         try:
             after = window.propose(moves)
         except ValueError as exc:
             result["rejected"].append(dict(index=index, reason=str(exc)))
             continue
+        # Reject any cut provably outside the union of possible host halos.
+        if baseline is not None:
+            impossible=False
+            for r in window.ir["rules"]:
+                if r["type"]!="enclosed" or r["layer"] not in window.vias:
+                    continue
+                for (i,side),hosts in window.original[1].items():
+                    if (side==r["other_layer"] and window.layers[i]==r["layer"]
+                            and len(hosts)==1 and after[hosts[0]].is_box()):
+                        d=r["minimum_dbu"]
+                        halo=after[i].bbox().enlarged(d,d)
+                        if not after[hosts[0]].bbox().contains(halo.p1) or not after[hosts[0]].bbox().contains(halo.p2):
+                            # Adjacent hosts might jointly cover the halo.
+                            if not any(j!=hosts[0] and layer==side and after[j].bbox().overlaps(halo)
+                                       for j,layer in enumerate(window.layers)):
+                                impossible=True
+                                break
+            if impossible:
+                result["rejected"].append(dict(index=index,reason="uncovered cut halo"))
+                continue
         dirty = {window.layers[i] for move in moves for i in move["ids"]}
         rows = differential(window, after, worker, baseline=before, dirty=dirty)
         if rows != differential(window, after):
@@ -122,4 +147,6 @@ def select(window, candidates, worker=None):
         if best is None or cost < best:
             best = cost
             result.update(status="accepted", index=index, moves=moves, cost_dbu=cost, after=rows)
+            if baseline is not None:
+                break
     return result

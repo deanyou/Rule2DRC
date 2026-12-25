@@ -6,13 +6,13 @@ import klayout.db as k
 from rule_ir import compile_ir
 
 
-def nearby(ids, polys):
+def nearby(ids, boxes):
     active = []
-    for i in sorted(ids, key=lambda i: polys[i].bbox().left):
-        box = polys[i].bbox()
-        active = [j for j in active if polys[j].bbox().right >= box.left]
+    for i in sorted(ids, key=lambda i: boxes[i].left):
+        box = boxes[i]
+        active = [j for j in active if boxes[j].right >= box.left]
         for j in active:
-            if polys[j].bbox().touches(box):
+            if boxes[j].touches(box):
                 yield j,i
         active.append(i)
 
@@ -29,6 +29,8 @@ def region(polys):
 def rects(poly):
     if not poly.is_rectilinear():
         raise ValueError("Manhattan decomposition required for independent checks")
+    if poly.is_box():
+        return [poly.bbox()]
     return [part.bbox() for part in poly.decompose_trapezoids()]
 
 
@@ -49,10 +51,9 @@ def topology(layers, polys, vias, pins):
         a, b = sorted((root(i), root(j)))
         parent[b] = a
 
+    boxes = [p.bbox() for p in polys]
     for layer, ids in groups.items():
-        for i, j in nearby(ids, polys):
-            if not polys[i].bbox().touches(polys[j].bbox()):
-                continue
+        for i, j in nearby(ids, boxes):
             if not k.Region(polys[i]).interacting(k.Region(polys[j])).is_empty():
                 if layer in vias:
                     raise ValueError("touching via cuts")
@@ -62,12 +63,13 @@ def topology(layers, polys, vias, pins):
                 if union.merged().size() != 1:
                     raise ValueError("ambiguous point contact")
                 link(i, j)
+    simple = [p.is_box() for p in polys]
     contacts = {}
     for cut, sides in vias.items():
         for i in groups[cut]:
             for side in sides:
-                hits = [j for j in groups[side] if polys[i].bbox().overlaps(polys[j].bbox())
-                        and not (k.Region(polys[i]) & k.Region(polys[j])).is_empty()]
+                hits = [j for j in groups[side] if boxes[i].overlaps(boxes[j])
+                        and ((simple[i] and simple[j]) or not (k.Region(polys[i]) & k.Region(polys[j])).is_empty())]
                 if not hits:
                     raise ValueError(f"open cut {i} on {side}")
                 for j in hits:
@@ -92,9 +94,10 @@ def inside(box, area):
 
 
 class Window:
-    def __init__(self, path, spec, bbox, top=None):
-        layout = k.Layout()
-        layout.read(str(path))
+    def __init__(self, path, spec, bbox, top=None, *, decoded=None):
+        layout = decoded if decoded is not None else k.Layout()
+        if decoded is None:
+            layout.read(str(path))
         cell = layout.cell(top) if top else layout.top_cell()
         if cell is None:
             raise ValueError("select a unique top cell")
