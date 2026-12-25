@@ -65,10 +65,9 @@ def automatic(w, worker, steps=4, cap=256):
 
 
 def signature(w, polys):
-    nets = w.merged(polys)
     components = {}
-    for (layer,net),reg in nets.items():
-        components.setdefault(net,[]).append((layer,sorted(str(p) for p in reg.each())))
+    for i,poly in enumerate(polys):
+        components.setdefault(w.original[0][i],[]).append((w.layers[i],str(poly)))
     return sorted((w.original[3].get(net,""),sorted(items)) for net,items in components.items())
 
 

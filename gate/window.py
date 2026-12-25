@@ -146,7 +146,8 @@ class Window:
                 it.next()
         self.original = topology(self.layers, self.polys, self.vias, self.pins)
         self.local = [i for i,p in enumerate(self.polys) if p.bbox().touches(self.box)
-                      and not k.Region(p).interacting(k.Region(self.box)).is_empty()]
+                      and (inside(p.bbox(),self.box) or p.is_box() or
+                           not k.Region(p).interacting(k.Region(self.box)).is_empty())]
         if not self.local:
             raise ValueError("empty window")
 
@@ -199,6 +200,11 @@ class Window:
         return polys
 
     def arrays(self):
+        if not hasattr(self,"_arrays"):
+            self._arrays = self._find_arrays()
+        return [dict(r,ids=list(r["ids"]),pitch=list(r["pitch"])) for r in self._arrays]
+
+    def _find_arrays(self):
         """Regular cut grids with common landing shapes, including 1xN rows."""
         groups = defaultdict(list)
         for i, layer in enumerate(self.layers):

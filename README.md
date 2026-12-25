@@ -600,3 +600,26 @@ python scripts/mixed_report.py /tmp/gds.jsonl.gz
 ```
 
 [验证报告](benchmarks/p20.md) · [内部信号线记录](datasets/signals.jsonl) · [模型逐例对照](datasets/policy.jsonl.gz)
+
+### P2.1 模拟版图局部联合修复
+
+```sh
+python scripts/analog_preview.py examples/analog_joint.yaml
+lean proofs/Analog.lean
+# 在具备 VCLI、Virtuoso 和 Calibre 的环境中使用与当前编辑窗口匹配的平面快照
+python scripts/analog_preview.py scene.yaml --snapshot snapshot.gds --live --deck rules.svrf
+```
+
+按[示例](examples/analog_joint.yaml)显式标注矩形、网名、层映射和允许的整数 DBU 平移。
+未列 moves 的对象锁定。每个对象都可保持不动，组合上限 100000，超限报错。
+联合满足规则及同层异网间距，依次最小化总曼哈顿位移、移动对象数、最大单对象位移。
+unsat 仅针对声明的候选域，退出码 2。结果含初始违规、修复坐标和代价。
+
+- tap 检查指定点到同层同网接触矩形的切比雪夫距离。ring 按左、上、右、下检查围合、宽度和四角重叠。
+- pair 检查等尺寸、同层、纵坐标、垂直镜像轴和间隙。可用 branches 指定两列有序段 ID，对比层、长边、短边序列。centroid 用 split 划分两个等尺寸单元组，精确比较两轴平均中心并排除面积重叠。
+- route 检查同网同层连续段正面积搭接。stack 依次列出金属、切孔、金属等，检查层对、网络、双侧包围和切孔共中心。多个规则共享对象 ID 构成跨层路径。
+
+--snapshot 在临时副本中预览修复并回读，声明层必须完整列出矩形。--live 仅通过 VCLI 读当前窗口的具名网络矩形，逐个核对选定几何及网络。
+--deck 仅接受可信、可被 INCLUDE 的规则文件，要求 Calibre 正常退出、生成结果库且汇总为零。
+预览成功或异常退出均清理副本，不向 OA 写入。未指定 deck 时不运行 Calibre。
+详见[实测与适用边界](benchmarks/p21.md)。
