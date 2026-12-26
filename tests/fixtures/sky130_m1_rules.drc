@@ -1,0 +1,14 @@
+source($input)
+report("SKY130 Metal1 Design Rules", $output)
+
+# Layer definitions
+met1 = input(68, 20)
+via1 = input(68, 44)
+
+# DRC Rules
+met1.width(0.14.um).output("M1_MIN_WIDTH", "Metal1 minimum width is 0.14 um")
+
+met1.space(0.14.um).output("M1_MIN_SPACE", "Metal1 minimum spacing is 0.14 um")
+
+via1.enclosed(met1, 0.055.um).output("M1_ENCLOSURE", "Via1 must be enclosed by Metal1 by 0.055 um")
+(via1 - met1).output("M1_ENCLOSURE", "Via1 must be enclosed by Metal1 by 0.055 um not inside")

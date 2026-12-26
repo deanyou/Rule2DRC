@@ -1,0 +1,12 @@
+# Scenario assumptions only. These are NOT foundry rules and NOT process data.
+# They describe what this budget assumes a routed layout can afford.
+# pitch_budgets: w_<layer> + s_<layer> <= budget
+# outer_width_budgets: w_<host layer> <= budget
+spec: analog_comprehensive
+kind: scenario_assumptions
+note: "Scenario assumptions only. These are NOT foundry rules; they express what a routed design can afford."
+pitch_budgets:
+  met1: 0.46
+outer_width_budgets:
+  met1: 0.40
+  nwell: 1.00

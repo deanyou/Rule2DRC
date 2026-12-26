@@ -1,0 +1,32 @@
+source($input)
+report("Analog Layout Comprehensive DRC Check", $output)
+
+# Layer definitions
+ndiff = input(65, 0)
+pdiff = input(64, 0)
+poly = input(66, 0)
+li1 = input(67, 0)
+met1 = input(68, 20)
+met2 = input(69, 20)
+via = input(68, 44)
+nwell = input(64, 20)
+nsm = input(200, 0)
+
+# DRC Rules
+met1.width(0.14.um).output("M1_MIN_WIDTH", "Metal1 minimum width is 0.14 um")
+
+met1.space(0.14.um).output("M1_MIN_SPACE", "Metal1 minimum spacing is 0.14 um")
+
+met2.width(0.14.um).output("M2_MIN_WIDTH", "Metal2 minimum width is 0.14 um")
+
+poly.width(0.15.um).output("POLY_MIN_WIDTH", "Poly minimum width is 0.15 um")
+
+pdiff.enclosed(nwell, 0.22.um).output("NWELL_ENCLOSURE", "P-diff must be enclosed by N-well by 0.22 um")
+(pdiff - nwell).output("NWELL_ENCLOSURE", "P-diff must be enclosed by N-well by 0.22 um not inside")
+
+via.enclosed(met1, 0.055.um).output("VIA_ENCLOSURE", "Via must be enclosed by Metal1 by 0.055 um")
+(via - met1).output("VIA_ENCLOSURE", "Via must be enclosed by Metal1 by 0.055 um not inside")
+
+(met1 & nsm).output("NSM_KEEPOUT", "Metal1 must not overlap NSM")
+
+met1.separation(nsm, 1.0.um).output("NSM_KEEPOUT", "Metal1 to NSM spacing < 1.0 um")
