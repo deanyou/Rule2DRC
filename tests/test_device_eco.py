@@ -17,7 +17,7 @@ class DeviceECO(unittest.TestCase):
         self.out = Path(tmp.name) / "out.gds"
 
     def test_roundtrip(self):
-        for master, n in [("nfet", 8), ("nfet$2", 12), ("pfet", 7), ("nfet$3", 7)]:
+        for master, n in [("nfet", 7), ("nfet$2", 11), ("pfet", 6), ("nfet$3", 6)]:
             for dx, dy in [(50, 0), (-50, 0), (0, 50), (0, -50)]:
                 with self.subTest(master=master, dx=dx, dy=dy):
                     ly = read(self.gds)
@@ -69,3 +69,20 @@ class DeviceECO(unittest.TestCase):
         with self.assertRaises(ValueError):
             restore(self.gds, self.src, self.sch, self.out)
         self.assertEqual(self.out.read_bytes(), b"existing")
+
+    def test_without_golden(self):
+        from gate.align import align
+        import klayout.db as k
+
+        for master, anchor in [("nfet", "nfet$2"), ("nfet$2", "nfet")]:
+            for dx in [-200, -50, 50, 200]:
+                with self.subTest(master=master, dx=dx):
+                    ly = read(self.gds)
+                    move(cluster(ly, master), dx, 0)
+                    ly.write(str(self.src))
+                    result = align(self.src, self.sch, self.out, master, anchor)
+                    self.assertEqual(result["delta"], [-dx, 0])
+                    self.assertTrue(
+                        k.LayoutDiff().compare(read(self.gds), read(self.out), 0, 0)
+                    )
+                    self.out.unlink()

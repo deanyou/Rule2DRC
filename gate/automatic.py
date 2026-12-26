@@ -59,6 +59,7 @@ def automatic(w, worker, steps=4, cap=256):
     if len(metal)>1:
         joint.insert(0,[m for group in metal for m in group])
     options = list(islice(chain(joint,via,metal, targeted(w,failed), candidates(w,failed,steps,cap)),cap))
+    if getattr(w,"trace",None): w.trace("generate")
     if not options:
         return dict(status="blocked",before=rows,error="no editable objects")
     return dict(select(w,options,worker,baseline=rows),generated=len(options))

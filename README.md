@@ -666,3 +666,16 @@ python -m gate.device_eco "$OTA_ROOT/gds/sky130_leo_ip__ota5t.gds" shifted.gds "
 ```
 
 比较参考和当前层级自动定位唯一平移的 nfet 或 pfet 实例。同步平移器件内部所有层及其包围盒完全包含的顶层 vias_gen 标量实例。默认 5 DBU 网格、曼哈顿位移预算 500 DBU，要求参考版图和输出均通过受限 MOS LVS，且输出与参考精确一致。目标文件必须不存在。详见[验证范围与实测](benchmarks/p24.md)。
+
+### P2.5 无参考输入行对齐、Bandgap 网表对照与求解计时
+
+使用 P2.4 的 OTA_ROOT。输入为受扰 GDS、Xschem、全新输出路径、可动行及固定行。示例使用单引号保护 master 名中的美元符号。
+
+```sh
+python -m gate.align shifted.gds "$OTA_ROOT/xschem/sky130_leo_ip__ota5t.sch" aligned.gds nfet 'nfet$2'
+export BGR_ROOT=/path/to/sky130-bandgap/layout/bandgap-core/reports/20260923-070209-dbd57a9
+python -m gate.bandgap "$BGR_ROOT"
+python -Werror -m unittest discover -s tests
+```
+
+BGR_ROOT 取 [固定输入目录](https://github.com/2AMLogic/sky130-bandgap/tree/d795fef3907342171d6e48d5eb6cb946be63eb60/layout/bandgap-core/reports/20260923-070209-dbd57a9)。依赖 KLayout、NetworkX。mixed.py 在原计时内记录分项与 Python 进程 CPU 时间。见[结果与边界](benchmarks/p25.md)。

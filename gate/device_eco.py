@@ -31,7 +31,9 @@ def cluster(layout, master):
     vias = [
         i
         for i in instances
-        if i.cell.name.startswith("vias_gen") and (i.bbox() & region) == i.bbox()
+        if i.cell.name.startswith("vias_gen")
+        and not i.bbox().empty()
+        and (i.bbox() & region) == i.bbox()
     ]
     if any(i.is_regular_array() for i in vias):
         raise ValueError("array membership ambiguous")

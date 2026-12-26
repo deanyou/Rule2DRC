@@ -65,7 +65,20 @@ def batch(job):
             try:
                 w=Window(inp,spec,box)
                 stamp("decode")
+                operations={}
+                prev=time.perf_counter_ns()
+                def mark(key):
+                    nonlocal prev
+                    now=time.perf_counter_ns()
+                    operations[key]=operations.get(key,0)+now-prev
+                    prev=now
+                w.trace=mark
+                cpu=time.process_time_ns()
                 r=automatic(w,worker,steps=1,cap=4)
+                mark("decision")
+                del w.trace
+                row["solve_cpu_ms"]=round((time.process_time_ns()-cpu)/1e6,4)
+                row["operations_ms"]={k:round(v/1e6,4) for k,v in operations.items()}
                 stamp("solve")
                 row["status"]=r["status"]
                 if r["status"]=="accepted":

@@ -1,0 +1,37 @@
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from gate.bandgap import audit, compare_spice
+
+
+class Comparison(unittest.TestCase):
+    def test_capacitors(self):
+        with TemporaryDirectory() as folder:
+            a, b = Path(folder) / "a", Path(folder) / "b"
+            a.write_text(".subckt x A B\nC1 A B 250f\nC2 B A 750f\n.ends\n")
+            b.write_text(".subckt x A B\nC1 A B 1p\n.ends\n")
+            self.assertEqual(compare_spice(a, b)["devices"], 1)
+            b.write_text(".subckt x A B\nC1 A B 2p\n.ends\n")
+            with self.assertRaises(ValueError):
+                compare_spice(a, b)
+
+    @unittest.skipUnless(os.getenv("BGR_ROOT"), "set BGR_ROOT to pinned report")
+    def test_real(self):
+        root = Path(os.environ["BGR_ROOT"])
+        result = audit(root)
+        self.assertEqual(result["located"], {"M": 73, "Q": 24, "R": 145})
+        self.assertEqual((result["devices"], result["nets"]), (22, 14))
+        self.assertEqual(result["unassigned"], {"Q": 12, "R": 12})
+        ref = (root / "reference.spice").read_text()
+        with TemporaryDirectory() as folder:
+            bad = Path(folder) / "bad.spice"
+            for old, new in [
+                ("109030.60", "109030.63"),
+                ("AE=3.6992P", "AE=3P"),
+                ("VSS VSS VA", "VSS VDD VA"),
+                ("m=2", "m=3"),
+            ]:
+                bad.write_text(ref.replace(old, new))
+                with self.assertRaises(ValueError):
+                    compare_spice(root / "bandgap_core_routed.extract.spice", bad)

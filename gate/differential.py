@@ -65,6 +65,8 @@ def differential(window, polys, worker=None, *, baseline=None, dirty=None):
                 for layer in used}
     parts = {layer: [rects(p) for p in reg.each()] for layer,reg in by_layer.items()}
     rows = list(baseline) if baseline is not None else [None]*len(relevant)
+    trace=getattr(window,"trace",None)
+    if trace:trace("merge_decompose")
     for rule in relevant:
         layer, other = rule["layer"], rule["other_layer"]
         kind = rule["type"]
@@ -90,6 +92,7 @@ def differential(window, polys, worker=None, *, baseline=None, dirty=None):
                 elif kind != "no_overlap":
                     raise ValueError("unhandled predicate")
                 predicted = indexed([left,right],d,worker)
+        if trace:trace(kind)
         rows[rule["index"]] = dict(index=rule["index"], type=kind, klayout=reference,
                          scan=predicted, agree=reference == predicted,
                          applicable=bool(left) and (not other or bool(parts[other])))
@@ -112,7 +115,10 @@ def select(window, candidates, worker=None, *, baseline=None):
         choices = sorted(choices,key=lambda item:sum(len(m["ids"])*sum(map(abs,m["delta"])) for m in item[1]))
     for index, moves in choices:
         try:
-            after = window.propose(moves)
+            try:
+                after = window.propose(moves)
+            finally:
+                if getattr(window,"trace",None): window.trace("edit_topology")
         except ValueError as exc:
             result["rejected"].append(dict(index=index, reason=str(exc)))
             continue
@@ -137,6 +143,7 @@ def select(window, candidates, worker=None, *, baseline=None):
                 result["rejected"].append(dict(index=index,reason="uncovered cut halo"))
                 continue
         dirty = {window.layers[i] for move in moves for i in move["ids"]}
+        if getattr(window,"trace",None): window.trace("filter")
         rows = differential(window, after, worker, baseline=before, dirty=dirty)
         if rows != differential(window, after):
             raise RuntimeError("incremental and full reports disagree")
