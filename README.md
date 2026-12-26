@@ -641,3 +641,16 @@ devices 依次为体区、沟道横纵尺寸、栅极网络、两个扩散端网
 
 ANALOG_SOLVER 指向受信任的本地可执行文件。配置后，Python 将每条规则及间距约束编译为局部可行表，Rust 每次赋值只检查刚获得完整输入的表，按当前代价下界剪枝。成功解须再次通过完整检查。未配置时保留穷举对照。仍限制十万组合，单条高度耦合规则的制表成本可达到完整域大小。
 [复测记录及识别边界](benchmarks/p22.md)
+
+### P2.3 真实模拟单元的匹配预览与常驻求解
+
+沿用 P2.2 的 ANALOG_SOLVER。按[输入清单](benchmarks/p23.md)准备三个 GDS 文件。
+
+```sh
+python scripts/matching_replay.py /path/to/fixtures
+python scripts/worker_bench.py
+```
+
+gate.matching.project 将提取到的等指数组或左右对称候选转换为整数矩形约束，保留其他沟道作为障碍。replay 对首指注入水平扰动，要求精确回到原位置。该预览只验证沟道位置，不直接编辑扩散、多晶硅、接触或布线。
+使用 with AnalogWorker(binary) as worker 管理单一顺序调用者，solve(scene, worker) 复用进程，每帧重新构造求解状态。
+scripts/mixed.py 新增 stage_ms，原有 ms 覆盖范围保持不变。

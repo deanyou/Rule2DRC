@@ -1,5 +1,5 @@
 // Each factor is scheduled exactly when its last variable becomes bound.
-use std::io::{self, Read};
+use std::io::{self, Read, BufRead, Write};
 type Score = (u128, usize, u128);
 struct Factor {
     ids: Vec<usize>,
@@ -41,8 +41,18 @@ impl Search {
     }
 }
 fn main() {
+    if std::env::args().nth(1).as_deref()==Some("--worker"){
+        for line in io::stdin().lock().lines(){
+            solve(&line.unwrap());
+            io::stdout().flush().unwrap();
+        }
+        return
+    }
     let mut input = String::new();
     io::stdin().read_to_string(&mut input).unwrap();
+    solve(&input);
+}
+fn solve(input:&str){
     let mut tokens = input.split_whitespace();
     let mut s = Search {
         cost: vec![],

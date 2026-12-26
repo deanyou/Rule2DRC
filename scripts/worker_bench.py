@@ -1,32 +1,26 @@
-"""Compare one-shot and persistent native verification on identical small requests."""
-import argparse
-from contextlib import nullcontext
-import json
-import random
-from time import perf_counter
-from joint_bench import fixture, scene
-from gate.native import Worker, compare
+"""Alternating steady state calls, including compilation and rechecking."""
+import os
+import sys
+from pathlib import Path
+from time import perf_counter_ns
 
-
-def run(binary):
-    _, bounds = fixture()
-    rng = random.Random(42)
-    frames = [scene(rng, i)[::2] for i in range(1000)]
-    results = {}
-    for name, backend in [("oneshot", nullcontext(binary)), ("worker", Worker(binary))]:
-        with backend as verifier:
-            samples = []
-            for frame in frames:
-                t = perf_counter()
-                compare(verifier, bounds, frame)
-                samples.append((perf_counter()-t)*1000)
-            samples.sort()
-            results[name] = {"p50_ms": samples[499], "p99_ms": samples[989],
-                             "max_ms": samples[-1], "total_ms": sum(samples)}
-    return results
-
+root = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(root))
+from gate import load_yaml
+from gate.analog import AnalogWorker, solve
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--native", required=True)
-    print(json.dumps(run(parser.parse_args().native), indent=2))
+    scene = load_yaml(root / "examples/analog_joint.yaml")
+    samples = [[], []]
+    with AnalogWorker(os.environ["ANALOG_SOLVER"]) as worker:
+        expected = solve(scene, worker)
+        for i in range(200):
+            for j in (i % 2, 1 - i % 2):
+                start = perf_counter_ns()
+                result = solve(scene, worker if j else None)
+                samples[j].append((perf_counter_ns() - start) / 1e6)
+                if result != expected:
+                    raise ValueError("solver mismatch")
+    for name, values in zip(["spawn", "worker"], samples):
+        values.sort()
+        print(name, values[99], values[197], values[-1])

@@ -126,7 +126,7 @@ def check(scene, boxes):
     return bad
 
 
-def solve(scene):
+def solve(scene, worker=None):
     import os
 
     objs = scene["objects"]
@@ -164,7 +164,7 @@ def solve(scene):
     if count > 100000:
         raise ValueError("split search domain before solving")
     before = check(scene, base)
-    if binary := os.getenv("ANALOG_SOLVER"):
+    if binary := worker or os.getenv("ANALOG_SOLVER"):
         return incremental(scene, options, before, count, binary)
     best = None
     for steps in product(*options):
@@ -217,15 +217,18 @@ def incremental(scene, options, before, count, binary):
             for values in product(*(domains[n] for n in keys))
         )
         lines.append(",".join(map(str, ids)) + ":" + bits)
-    out = subprocess.run(
-        [binary],
-        input="\n".join(lines),
-        capture_output=True,
-        text=True,
-        timeout=30,
-        check=True,
-    )
-    visited, data = out.stdout.split(maxsplit=1)
+    if isinstance(binary, AnalogWorker):
+        response = binary.request(lines)
+    else:
+        response = subprocess.run(
+            [binary],
+            input="\n".join(lines),
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=True,
+        ).stdout
+    visited, data = response.split(maxsplit=1)
     choices = json.loads(data)
     result = dict(before=before, domain=count, status="unsat", visited=int(visited))
     if choices is not None:
@@ -244,3 +247,27 @@ def incremental(scene, options, before, count, binary):
             score=(sum(costs), sum(c > 0 for c in costs), max(costs)),
         )
     return result
+
+
+from .native import Worker
+
+
+class AnalogWorker(Worker):
+    """One sequential owner. Each request starts a fresh constraint search."""
+
+    def _request(self, lines):
+        self.proc.stdin.write((" ".join(lines) + "\n").encode())
+        self.proc.stdin.flush()
+        reply = self.proc.stdout.readline(1048576)
+        if not reply.endswith(b"\n"):
+            raise RuntimeError("incomplete solver frame")
+        return reply.decode()
+
+    def request(self, lines):
+        if self.closed:
+            raise RuntimeError("closed analog solver")
+        try:
+            return self.pool.submit(self._request, lines).result(self.timeout)
+        except BaseException:
+            self.close()
+            raise

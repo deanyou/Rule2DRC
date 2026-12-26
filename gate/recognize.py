@@ -11,20 +11,27 @@ def match(devices):
     degree = Counter(n for device in devices for n in set(device[4]))
     groups = defaultdict(lambda: defaultdict(list))
     for i, (body, w, h, gate, ends, x, y) in enumerate(devices):
+        # Gate-strapped dummy and diode-connected fingers are not input pairs.
+        if gate in ends:
+            continue
         for tail in set(ends):
             groups[body, w, h, tail][gate].append((i, x, y, set(ends) - {tail}))
     pairs = []
     centroids = []
     for (*_, tail), gates in groups.items():
         for a, b in combinations(gates.values(), 2):
-            if len(a) != len(b) or degree[tail] > 2 * len(a) + 1:
+            if len(a) != len(b):
                 continue
             da = set().union(*(row[3] for row in a))
             db = set().union(*(row[3] for row in b))
             if not da or not db or da & db:
                 continue
             row = dict(tail=tail, a=[r[0] for r in a], b=[r[0] for r in b])
-            if len(a) == 1 and (a[0][1] == b[0][1] or a[0][2] == b[0][2]):
+            if (
+                len(a) == 1
+                and degree[tail] <= 3
+                and (a[0][1] == b[0][1] or a[0][2] == b[0][2])
+            ):
                 pairs.append(row)
             if len(a) > 1 and all(
                 sum(r[d] for r in a) == sum(r[d] for r in b) for d in (1, 2)

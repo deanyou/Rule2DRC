@@ -55,13 +55,22 @@ def batch(job):
                         s.box=k.Box(b.left+dx,b.bottom+trim,b.right+dx,b.top)
             ly.write(str(inp))
             row=dict(path=path,split=split,id=n,kind=kind,dx=dx,dy=dy,trim=trim)
-            start=time.perf_counter()
+            stages={}
+            def stamp(name):
+                nonlocal last
+                now=time.perf_counter()
+                stages[name]=round((now-last)*1000,4)
+                last=now
+            start=last=time.perf_counter()
             try:
                 w=Window(inp,spec,box)
+                stamp("decode")
                 r=automatic(w,worker,steps=1,cap=4)
+                stamp("solve")
                 row["status"]=r["status"]
                 if r["status"]=="accepted":
                     fresh=export_verified(inp,dst,spec,w,r["moves"],worker)
+                    stamp("export_verify")
                     if nets(fresh)!=golden:
                         row["status"]="net_mismatch"
                     row["moves"]=r["moves"]
@@ -69,6 +78,8 @@ def batch(job):
             except ValueError as exc:
                 row.update(status="guard",error=str(exc))
             row["ms"]=round((time.perf_counter()-start)*1000,4)
+            stamp("finish")
+            row["stage_ms"]=stages
             rows.append(row)
     return rows
 
