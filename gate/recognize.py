@@ -81,6 +81,13 @@ def recognize(path):
         n = db.probe_net(layers[layer], pt)
         return n.cluster_id if n else None
 
+    pins = {}
+    for layer in range(67, 73):
+        for shape in top.shapes(ly.layer(layer, 5)).each():
+            if shape.is_text():
+                pin = shape.text
+                n = db.probe_net(layers[str(layer)], k.Point(pin.x, pin.y))
+                pins.setdefault(pin.string, set()).add(n.cluster_id if n else None)
     taps = []
     rings = []
     ns, ps = reg(93, 44), reg(94)
@@ -132,6 +139,7 @@ def recognize(path):
         )
     pairs, cc = match(devices)
     return dict(
+        pins={name: list(ids) for name, ids in pins.items()},
         rings=rings,
         taps=taps,
         devices=devices,

@@ -79,8 +79,13 @@ def export_verified(source, dest, spec, w, moves, worker):
     if dest.exists() or dest.suffix.lower() != ".gds":
         raise ValueError("use a new .gds destination")
     after = w.propose(moves)
-    layout = k.Layout()
-    layout.read(str(source))
+    if hasattr(w, "_source"):
+        if Path(source).read_bytes() != w._source:
+            raise ValueError("stale source")
+        layout = w._layout.dup()
+    else:
+        layout = k.Layout()
+        layout.read(str(source))
     cell = layout.cell(w.top)
     def hierarchy(ly):
         return {c.name: sorted((ly.cell(inst.cell_index).name,str(inst.cplx_trans),

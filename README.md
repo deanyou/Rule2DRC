@@ -654,3 +654,15 @@ python scripts/worker_bench.py
 gate.matching.project 将提取到的等指数组或左右对称候选转换为整数矩形约束，保留其他沟道作为障碍。replay 对首指注入水平扰动，要求精确回到原位置。该预览只验证沟道位置，不直接编辑扩散、多晶硅、接触或布线。
 使用 with AnalogWorker(binary) as worker 管理单一顺序调用者，solve(scene, worker) 复用进程，每帧重新构造求解状态。
 scripts/mixed.py 新增 stage_ms，原有 ms 覆盖范围保持不变。
+
+### P2.4 参考版图引导的整器件恢复
+
+使用 [ota5t 固定版本](https://github.com/mole99/sky130_leo_ip__ota5t/tree/7c2cd7a68db53ce5ba928d368c51bcd770df820c) 的 gds 与 xschem 目录。安装 KLayout 和 networkx，OTA_ROOT 指向该仓库根目录。
+
+```sh
+export OTA_ROOT=/path/to/sky130_leo_ip__ota5t
+python -m unittest discover -s tests -p test_device_eco.py
+python -m gate.device_eco "$OTA_ROOT/gds/sky130_leo_ip__ota5t.gds" shifted.gds "$OTA_ROOT/xschem/sky130_leo_ip__ota5t.sch" restored.gds
+```
+
+比较参考和当前层级自动定位唯一平移的 nfet 或 pfet 实例。同步平移器件内部所有层及其包围盒完全包含的顶层 vias_gen 标量实例。默认 5 DBU 网格、曼哈顿位移预算 500 DBU，要求参考版图和输出均通过受限 MOS LVS，且输出与参考精确一致。目标文件必须不存在。详见[验证范围与实测](benchmarks/p24.md)。

@@ -102,10 +102,17 @@ def inside(box, area):
 
 
 class Window:
-    def __init__(self, path, spec, bbox, top=None, *, decoded=None):
+    def __init__(self, path, spec, bbox, top=None, *, decoded=None, snapshot=False):
         layout = decoded if decoded is not None else k.Layout()
         if decoded is None:
-            layout.read(str(path))
+            from pathlib import Path
+            src = Path(path)
+            if snapshot and src.suffix.lower()==".gds" and src.stat().st_size <= 262144:
+                self._source = src.read_bytes()
+                layout.read_bytes(self._source)
+                self._layout = layout
+            else:
+                layout.read(str(path))
         cell = layout.cell(top) if top else layout.top_cell()
         if cell is None:
             raise ValueError("select a unique top cell")
