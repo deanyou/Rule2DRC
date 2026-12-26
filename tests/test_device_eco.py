@@ -86,3 +86,30 @@ class DeviceECO(unittest.TestCase):
                         k.LayoutDiff().compare(read(self.gds), read(self.out), 0, 0)
                     )
                     self.out.unlink()
+
+    def test_auto(self):
+        from gate.align import auto_align
+        import klayout.db as k
+
+        with self.assertRaises(ValueError):
+            auto_align(self.gds, self.sch, self.out)
+        for name in ("nfet", "nfet$2"):
+            for dx in (-200, -50, -5, 5, 50, 200):
+                with self.subTest(name=name, dx=dx):
+                    ly = read(self.gds)
+                    move(cluster(ly, name), dx, 0)
+                    ly.write(str(self.src))
+                    result = auto_align(self.src, self.sch, self.out)
+                    self.assertEqual(result["moving"], name)
+                    self.assertEqual(result["delta"], [-dx, 0])
+                    self.assertTrue(
+                        k.LayoutDiff().compare(read(self.gds), read(self.out), 0, 0)
+                    )
+                    self.out.unlink()
+        ly = read(self.gds)
+        for name, dx in zip(("nfet", "nfet$2"), (50, -50)):
+            move(cluster(ly, name), dx, 0)
+        ly.write(str(self.src))
+        with self.assertRaises(ValueError):
+            auto_align(self.src, self.sch, self.out)
+        self.assertFalse(self.out.exists())

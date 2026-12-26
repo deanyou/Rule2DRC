@@ -79,7 +79,7 @@ def export_verified(source, dest, spec, w, moves, worker):
     dest = Path(dest)
     if dest.exists() or dest.suffix.lower() != ".gds":
         raise ValueError("use a new .gds destination")
-    after = w.propose(moves)
+    after = w.propose(moves,worker)
     if hasattr(w, "_source"):
         if Path(source).read_bytes() != w._source:
             raise ValueError("stale source")

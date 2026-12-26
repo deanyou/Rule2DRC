@@ -182,7 +182,8 @@ class Window:
                             for (layer,net), reg in self.merged(self.polys).items()
                             for p in reg.each() if p.bbox().touches(self.box)])
 
-    def propose(self, moves):
+    def propose(self, moves, worker=None):
+        from .native import Worker
         polys = self.polys.copy()
         touched = set()
         for move in moves:
@@ -199,7 +200,10 @@ class Window:
                     from .edges import edit
                     if self.layers[i] in self.vias:
                         raise ValueError("cut resizing forbidden")
-                    polys[i] = edit(polys[i],move["edge"],dx,dy)
+                    if isinstance(worker, Worker) and polys[i].is_box():
+                        polys[i] = worker.edit_box(polys[i],move["edge"],dx,dy)
+                    else:
+                        polys[i] = edit(polys[i],move["edge"],dx,dy)
                 else:
                     polys[i] = polys[i].moved(dx, dy)
                 if any(not inside(p.bbox(), self.box) for p in (self.polys[i], polys[i])):
@@ -210,6 +214,24 @@ class Window:
                        for i in array["ids"]}
             if len(offsets) != 1:
                 raise ValueError("via array must move rigidly")
+        if isinstance(worker, Worker):
+            rows = []
+            groups = defaultdict(list)
+            for i, layer in enumerate(self.layers):
+                if self.polys[i].is_box() and polys[i].is_box():
+                    groups[layer].append(i)
+            def coords(i):
+                return " ".join(str(v) for b in (self.polys[i].bbox(),polys[i].bbox())
+                                for v in (b.left,b.bottom,b.right,b.top))
+            for cut,sides in self.vias.items():
+                for side in sides:
+                    changed = touched.intersection(groups[side])
+                    for i in groups[cut]:
+                        hosts = groups[side] if i in touched else changed
+                        if hosts:
+                            rows.append("landing "+coords(i)+" "+" ".join(map(coords,hosts)))
+            if rows and not worker.landings(rows):
+                raise ValueError("changed connectivity, via landing or pin")
         if topology(self.layers, polys, self.vias, self.pins) != self.original:
             raise ValueError("changed connectivity, via landing or pin")
         return polys

@@ -40,6 +40,48 @@ class Worker:
         self.proc.stdin.flush()
         return self.proc.stdout.readline(len(rows)+2)
 
+    def edit_box(self, poly, edge, dx, dy):
+        from .edges import edit
+        import klayout.db as k
+        if self.closed:
+            raise RuntimeError("closed geometry worker")
+        if not poly.is_box() or type(edge) is not int or not 0 <= edge < 4:
+            raise ValueError("expected rectangle edge")
+        box = poly.bbox()
+        def request():
+            line = f"edit {box.left} {box.bottom} {box.right} {box.top} {edge} {dx} {dy}\n"
+            self.proc.stdin.write(line.encode())
+            self.proc.stdin.flush()
+            return self.proc.stdout.readline(128)
+        try:
+            reply = self.pool.submit(request).result(self.timeout)
+            if not reply.endswith(b"\n"):
+                raise RuntimeError("incomplete edit response")
+            if reply != b"invalid\n":
+                coords = list(map(int,reply.split()))
+                if len(coords)!=4:
+                    raise RuntimeError("invalid edit response")
+                result = k.Polygon(k.Box(*coords))
+                if result != edit(poly,edge,dx,dy):
+                    raise RuntimeError("native edit mismatch")
+                return result
+        except BaseException:
+            self.close()
+            raise
+        raise ValueError("invalid rectangle edit")
+
+    def landings(self, rows):
+        if self.closed:
+            raise RuntimeError("closed geometry worker")
+        try:
+            reply = self.pool.submit(self._request, rows).result(self.timeout)
+            if len(reply)!=len(rows)+1 or not reply.endswith(b"\n") or set(reply[:-1])-set(b"01"):
+                raise RuntimeError("invalid landing frame")
+            return b"0" not in reply
+        except BaseException:
+            self.close()
+            raise
+
     def verify(self, rows, expected):
         if self.closed:
             raise RuntimeError("closed geometry worker")

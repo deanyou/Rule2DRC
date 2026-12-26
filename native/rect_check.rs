@@ -46,6 +46,37 @@ fn main() {
         let mut fields = line.split_whitespace();
         let kind = fields.next().unwrap();
         let v: Vec<i64> = fields.map(|x| x.parse().unwrap()).collect();
+        if worker && kind == "edit" {
+            // KLayout hull order: left, top, right, bottom.
+            assert!(batch.is_empty() && v.len()==7);
+            assert!(v.iter().all(|n| n.unsigned_abs() <= 1 << 48));
+            let mut b = [v[0], v[1], v[2], v[3]];
+            let (edge, dx, dy) = (v[4], v[5], v[6]);
+            let valid = match edge {
+                0 | 2 if dy == 0 => { b[edge as usize] += dx; true },
+                1 | 3 if dx == 0 => { b[4-edge as usize] += dy; true },
+                _ => false,
+            };
+            if valid && b[0] < b[2] && b[1] < b[3] && b.iter().all(|x| i32::try_from(*x).is_ok()) {
+                writeln!(out, "{} {} {} {}", b[0], b[1], b[2], b[3]).unwrap();
+            } else {
+                writeln!(out, "invalid").unwrap();
+            }
+            out.flush().unwrap();
+            continue;
+        }
+        if worker && kind == "landing" {
+            // Old and edited cut, then old and edited rectangular hosts.
+            assert!(v.len() >= 8 && v.len()%8 == 0);
+            assert!(v.iter().all(|n| n.unsigned_abs() <= 1 << 48));
+            let overlaps = |a: &[i64], b: &[i64]| {
+                a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
+            };
+            let unchanged = v[8..].chunks_exact(8).all(|h|
+                overlaps(&v,h) == overlaps(&v[4..],&h[4..]));
+            batch.push(b'0'+u8::from(unchanged));
+            continue;
+        }
         if kind != "sweep" {
             assert_eq!(v.len(), if kind == "width_min" {5} else {9});
         }

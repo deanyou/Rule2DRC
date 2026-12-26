@@ -679,3 +679,15 @@ python -Werror -m unittest discover -s tests
 ```
 
 BGR_ROOT 取 [固定输入目录](https://github.com/2AMLogic/sky130-bandgap/tree/d795fef3907342171d6e48d5eb6cb946be63eb60/layout/bandgap-core/reports/20260923-070209-dbd57a9)。依赖 KLayout、NetworkX。mixed.py 在原计时内记录分项与 Python 进程 CPU 时间。见[结果与边界](benchmarks/p25.md)。
+
+### P2.6 自动定位 OTA 行及从 GDS 提取 Bandgap
+
+沿用 P2.4 的 OTA_ROOT 与 P2.5 的 BGR_ROOT。按 P1.6 重新构建 rect-check，新增协议要求 Python 与 Rust 同步更新。
+
+```sh
+python -m gate.align shifted.gds "$OTA_ROOT/xschem/sky130_leo_ip__ota5t.sch" aligned.gds
+python -m gate.raw_bgr "$BGR_ROOT/bandgap_core_routed.gds" "$BGR_ROOT/reference.spice"
+python -Werror -m unittest discover -s tests
+```
+
+省略行名时按顶层 M1 与实例内焊盘对齐关系推断移动对象；仍可按 P2.5 手动指定两行。Bandgap 只读取 GDS 和原理图参考，使用该样本的器件模型参数，输出未接至 M1 的标记坐标。详见[验证范围](benchmarks/p26.md)。

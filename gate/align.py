@@ -53,10 +53,73 @@ def align(source, sch, destination, moving, anchor, grid=5, budget=500):
     return dict(delta=[dx, 0], vias=len(items) - 1, **result)
 
 
+def detect(layout, budget=500):
+    """Find the sole equal-size row pair with a stationary M1 landing consensus."""
+    from collections import Counter
+    from itertools import combinations
+
+    top = layout.top_cell()
+    idx = layout.layer(68, 20)
+    wires = [p.bbox() for p in k.Region(top.shapes(idx)).each() if p.is_box()]
+    rows = {}
+    for inst in top.each_inst():
+        name = inst.cell.name
+        if not name.startswith(("nfet", "pfet")) or inst.bbox().empty():
+            continue
+        if name in rows or inst.is_regular_array():
+            raise ValueError("ambiguous master")
+        pads = k.Region(inst.cell.begin_shapes_rec(idx)).transformed(inst.cplx_trans)
+        votes = Counter()
+        for p in pads.each():
+            a = p.bbox()
+            if not p.is_box() or a.width() <= a.height():
+                continue
+            for b in wires:
+                if b.height() <= b.width() or not b.overlaps(a):
+                    continue
+                delta = b.left + b.right - a.left - a.right
+                if delta % 2 == 0 and abs(delta) <= 2 * budget:
+                    votes[delta // 2] += 1
+        winners = [d for d, c in votes.items() if c >= 3]
+        rows[name] = (inst.bbox(), winners)
+    hits = []
+    for a, b in combinations(rows, 2):
+        x, u = rows[a]
+        y, v = rows[b]
+        if (
+            (x.width(), x.height()) != (y.width(), y.height())
+            or len(u) != 1
+            or len(v) != 1
+        ):
+            continue
+        if x.left + u[0] != y.left + v[0] or bool(u[0]) == bool(v[0]):
+            continue
+        hits.append((a, b) if u[0] else (b, a))
+    if len(hits) != 1:
+        raise ValueError("no unique displaced row")
+    return hits[0]
+
+
+def auto_align(source, sch, destination):
+    moving, anchor = detect(read(source))
+    result = align(source, sch, destination, moving, anchor)
+    return dict(result, moving=moving, anchor=anchor)
+
+
 if __name__ == "__main__":
     import argparse, json
 
     p = argparse.ArgumentParser(description=__doc__)
-    for key in ["source", "sch", "destination", "moving", "anchor"]:
+    for key in ["source", "sch", "destination"]:
         p.add_argument(key)
-    print(json.dumps(align(**vars(p.parse_args()))))
+    p.add_argument("rows", nargs="*")
+    args = p.parse_args()
+    if len(args.rows) not in (0, 2):
+        p.error("specify both rows or neither")
+    print(
+        json.dumps(
+            (align if args.rows else auto_align)(
+                args.source, args.sch, args.destination, *args.rows
+            )
+        )
+    )

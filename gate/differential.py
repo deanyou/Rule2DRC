@@ -116,7 +116,7 @@ def select(window, candidates, worker=None, *, baseline=None):
     for index, moves in choices:
         try:
             try:
-                after = window.propose(moves)
+                after = window.propose(moves,worker)
             finally:
                 if getattr(window,"trace",None): window.trace("edit_topology")
         except ValueError as exc:

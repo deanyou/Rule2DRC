@@ -35,3 +35,24 @@ class Comparison(unittest.TestCase):
                 bad.write_text(ref.replace(old, new))
                 with self.assertRaises(ValueError):
                     compare_spice(root / "bandgap_core_routed.extract.spice", bad)
+
+    @unittest.skipUnless(os.getenv("BGR_ROOT"), "requires Bandgap GDS")
+    def test_raw(self):
+        from gate.raw_bgr import check
+        from collections import Counter
+        import klayout.db as k
+
+        root = Path(os.environ["BGR_ROOT"])
+        src = root / "bandgap_core_routed.gds"
+        ref = root / "reference.spice"
+        r = check(src, ref)
+        self.assertEqual((r["raw"], r["devices"], r["nets"]), (242, 22, 14))
+        self.assertEqual(Counter(t for t, _ in r["isolated"]), {"Q": 12, "R": 12})
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "open.gds"
+            ly = k.Layout()
+            ly.read(str(src))
+            ly.clear_layer(ly.layer(68, 44))
+            ly.write(str(path))
+            with self.assertRaises(ValueError):
+                check(path, ref)
