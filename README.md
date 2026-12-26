@@ -623,3 +623,21 @@ unsat 仅针对声明的候选域，退出码 2。结果含初始违规、修复
 --deck 仅接受可信、可被 INCLUDE 的规则文件，要求 Calibre 正常退出、生成结果库且汇总为零。
 预览成功或异常退出均清理副本，不向 OA 写入。未指定 deck 时不运行 Calibre。
 详见[实测与适用边界](benchmarks/p21.md)。
+
+### P2.2 物理网络识别与增量求解
+
+```sh
+python -m gate.recognize input.gds > candidates.json
+rustc --edition 2021 -O native/analog.rs -o /tmp/analog
+export ANALOG_SOLVER=/tmp/analog
+python scripts/analog_preview.py examples/analog_joint.yaml
+python scripts/analog_scale.py
+python -Werror -m unittest discover -s tests
+```
+
+识别器读取 SKY130 单顶层 GDS，递归展开几何。taps 给出体区、接触数、网络编号和孔洞数，rings 为 taps 的下标。
+devices 依次为体区、沟道横纵尺寸、栅极网络、两个扩散端网络和两倍中心坐标。pairs、centroids 给出共享节点和两组器件索引。
+网络编号仅在本次提取内有效。候选需人工或原理图确认，未自动写入修复场景。
+
+ANALOG_SOLVER 指向受信任的本地可执行文件。配置后，Python 将每条规则及间距约束编译为局部可行表，Rust 每次赋值只检查刚获得完整输入的表，按当前代价下界剪枝。成功解须再次通过完整检查。未配置时保留穷举对照。仍限制十万组合，单条高度耦合规则的制表成本可达到完整域大小。
+[复测记录及识别边界](benchmarks/p22.md)

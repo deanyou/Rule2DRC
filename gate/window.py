@@ -52,8 +52,17 @@ def topology(layers, polys, vias, pins):
         parent[b] = a
 
     boxes = [p.bbox() for p in polys]
+    simple = [p.is_box() for p in polys]
     for layer, ids in groups.items():
         for i, j in nearby(ids, boxes):
+            if simple[i] and simple[j]:
+                if layer in vias:
+                    raise ValueError("touching via cuts")
+                a,b=boxes[i],boxes[j]
+                if min(a.right,b.right)==max(a.left,b.left) and min(a.top,b.top)==max(a.bottom,b.bottom):
+                    raise ValueError("ambiguous point contact")
+                link(i,j)
+                continue
             if not k.Region(polys[i]).interacting(k.Region(polys[j])).is_empty():
                 if layer in vias:
                     raise ValueError("touching via cuts")
@@ -63,7 +72,6 @@ def topology(layers, polys, vias, pins):
                 if union.merged().size() != 1:
                     raise ValueError("ambiguous point contact")
                 link(i, j)
-    simple = [p.is_box() for p in polys]
     contacts = {}
     for cut, sides in vias.items():
         for i in groups[cut]:

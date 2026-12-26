@@ -127,6 +127,8 @@ def check(scene, boxes):
 
 
 def solve(scene):
+    import os
+
     objs = scene["objects"]
     g = scene["grid"]
     if type(g) != int or g <= 0 or not objs or not scene["rules"]:
@@ -162,6 +164,8 @@ def solve(scene):
     if count > 100000:
         raise ValueError("split search domain before solving")
     before = check(scene, base)
+    if binary := os.getenv("ANALOG_SOLVER"):
+        return incremental(scene, options, before, count, binary)
     best = None
     for steps in product(*options):
         costs = [abs(x) + abs(y) for x, y in steps]
@@ -178,5 +182,65 @@ def solve(scene):
     if best:
         result.update(
             status="repaired" if before else "clean", score=best[0], after=best[1]
+        )
+    return result
+
+
+def incremental(scene, options, before, count, binary):
+    """Compile independent local tables, never a Cartesian product of unrelated rules."""
+    import json, subprocess
+
+    names = list(scene["objects"])
+    domains = {}
+    lines = []
+    for name, opts in zip(names, options):
+        x, y, u, v = scene["objects"][name]["box"]
+        domains[name] = [[x + a, y + b, u + a, v + b] for a, b in opts]
+        lines.append(",".join(str(abs(a) + abs(b)) for a, b in opts))
+    lines.append("-")
+    factors = []
+    for r in scene["rules"]:
+        scope = set(r["ids"])
+        for branch in r.get("branches", []):
+            scope.update(branch)
+        factors.append((scope, [r]))
+    for a, b in combinations(names, 2):
+        x, y = scene["objects"][a], scene["objects"][b]
+        if x["layer"] == y["layer"] and x["net"] != y["net"]:
+            factors.append(({a, b}, []))
+    for scope, rules in factors:
+        ids = sorted(names.index(n) for n in scope)
+        keys = [names[i] for i in ids]
+        sub = dict(scene, rules=rules)
+        bits = "".join(
+            "0" if check(sub, dict(zip(keys, values))) else "1"
+            for values in product(*(domains[n] for n in keys))
+        )
+        lines.append(",".join(map(str, ids)) + ":" + bits)
+    out = subprocess.run(
+        [binary],
+        input="\n".join(lines),
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=True,
+    )
+    visited, data = out.stdout.split(maxsplit=1)
+    choices = json.loads(data)
+    result = dict(before=before, domain=count, status="unsat", visited=int(visited))
+    if choices is not None:
+        if len(choices) != len(names) or any(
+            type(j) != int or not 0 <= j < len(opts)
+            for j, opts in zip(choices, options)
+        ):
+            raise ValueError("invalid native choice")
+        boxes = {n: domains[n][j] for n, j in zip(names, choices)}
+        if check(scene, boxes):
+            raise ValueError("invalid native repair")
+        costs = [sum(map(abs, opts[j])) for j, opts in zip(choices, options)]
+        result.update(
+            status="repaired" if before else "clean",
+            after=boxes,
+            score=(sum(costs), sum(c > 0 for c in costs), max(costs)),
         )
     return result
