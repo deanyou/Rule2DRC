@@ -56,3 +56,12 @@ class Comparison(unittest.TestCase):
             ly.write(str(path))
             with self.assertRaises(ValueError):
                 check(path, ref)
+
+    @unittest.skipUnless(os.getenv("BGR_ROOT"), "requires generator manifests")
+    def test_markers(self):
+        from gate.markers import classify
+        from collections import Counter
+
+        rows = classify(os.environ["BGR_ROOT"])
+        self.assertEqual(len(rows), 24)
+        self.assertEqual(sorted(Counter(r["array"] for r in rows).values()), [4] * 6)

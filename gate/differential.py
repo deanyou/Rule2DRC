@@ -84,7 +84,13 @@ def differential(window, polys, worker=None, *, baseline=None, dirty=None):
             right = [box for part in parts[other] for box in part]
             if kind == "enclosed":
                 reference = (a-b).is_empty() and a.enclosed_check(b,d,False,k.Region.Square).is_empty()
-                predicted = all(covered(x.enlarged(d,d), right) for x in left)
+                from .native import Worker
+                if isinstance(worker, Worker):
+                    boxes = [x.enlarged(d,d) for x in left] + right
+                    coords = " ".join(str(v) for x in boxes for v in (x.left,x.bottom,x.right,x.top))
+                    predicted = worker.landings([f"covers {len(left)} {coords}"])
+                else:
+                    predicted = all(covered(x.enlarged(d,d), right) for x in left)
             else:
                 reference = (a & b).is_empty()
                 if kind == "separation":

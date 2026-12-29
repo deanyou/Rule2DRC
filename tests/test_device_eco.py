@@ -113,3 +113,24 @@ class DeviceECO(unittest.TestCase):
         with self.assertRaises(ValueError):
             auto_align(self.src, self.sch, self.out)
         self.assertFalse(self.out.exists())
+
+    def test_planar(self):
+        from gate.wire_rc import estimate
+
+        golden = estimate(self.gds)
+        from gate.planar import repair
+        import klayout.db as k
+
+        for d in [5, 50, 100]:
+            for x, y in [(d, d), (-d, d), (d, -d), (-d, -d)]:
+                ly = read(self.gds)
+                move(cluster(ly, "nfet"), x, y)
+                move(cluster(ly, "nfet$2"), -x, -y)
+                ly.write(str(self.src))
+                result = repair(self.src, self.sch, self.out)
+                self.assertEqual(estimate(self.out), golden)
+                self.assertEqual(result, {"nfet": (-x, -y), "nfet$2": (x, y)})
+                self.assertTrue(
+                    k.LayoutDiff().compare(read(self.gds), read(self.out), 0, 0)
+                )
+                self.out.unlink()

@@ -691,3 +691,15 @@ python -Werror -m unittest discover -s tests
 ```
 
 省略行名时按顶层 M1 与实例内焊盘对齐关系推断移动对象；仍可按 P2.5 手动指定两行。Bandgap 只读取 GDS 和原理图参考，使用该样本的器件模型参数，输出未接至 M1 的标记坐标。详见[验证范围](benchmarks/p26.md)。
+
+### P2.7 双行二维对齐、标记归类与布线估算
+
+按 P1.6 重新编译 rect-check。沿用 OTA_ROOT 和 BGR_ROOT。
+
+```sh
+python -m gate.planar shifted.gds "$OTA_ROOT/xschem/sky130_leo_ip__ota5t.sch" aligned.gds
+python -m gate.markers "$BGR_ROOT"
+python -m gate.wire_rc aligned.gds
+```
+
+planar 对固定布线下的两行独立计算平移，不读干净版图。markers 要求原报告中的生成器 JSON。wire_rc 给出端口金属长度代理和集总 RC 估计。[实测与限制](benchmarks/p27.md)

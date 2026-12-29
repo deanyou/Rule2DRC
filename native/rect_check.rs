@@ -29,6 +29,26 @@ fn sweep(v: &[i64]) -> bool {
     true
 }
 
+// Hosts are disjoint rectangles from merged Manhattan polygons.
+fn covers(v: &[i64]) -> bool {
+    let n = usize::try_from(v[0]).unwrap() * 4;
+    let (cuts, hosts) = v[1..].split_at(n);
+    assert_eq!(hosts.len() % 4, 0);
+    let mut sorted: Vec<_> = hosts.chunks_exact(4).collect();
+    sorted.sort_unstable_by_key(|h| h[0]);
+    cuts.chunks_exact(4).all(|c| {
+        let mut area = 0i128;
+        for h in &sorted {
+            if h[0] >= c[2] { break; }
+            if h[2] <= c[0] || h[3] <= c[1] || h[1] >= c[3] { continue; }
+            let w = h[2].min(c[2]) - h[0].max(c[0]);
+            let height = h[3].min(c[3]) - h[1].max(c[1]);
+            area += i128::from(w) * i128::from(height);
+        }
+        area == i128::from(c[2]-c[0])*i128::from(c[3]-c[1])
+    })
+}
+
 fn main() {
     let mut out = io::BufWriter::new(io::stdout().lock());
     let mut batch = Vec::new();
@@ -46,6 +66,11 @@ fn main() {
         let mut fields = line.split_whitespace();
         let kind = fields.next().unwrap();
         let v: Vec<i64> = fields.map(|x| x.parse().unwrap()).collect();
+        if worker && kind == "covers" {
+            assert!(v.iter().all(|n| n.unsigned_abs() <= 1 << 48));
+            batch.push(b'0' + u8::from(covers(&v)));
+            continue;
+        }
         if worker && kind == "edit" {
             // KLayout hull order: left, top, right, bottom.
             assert!(batch.is_empty() && v.len()==7);

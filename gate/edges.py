@@ -86,3 +86,27 @@ def relocate(w,failed):
                     delta.append(grid*max(low,min(0,high)))
                 if len(delta)==2 and any(delta):
                     yield [dict(ids=ids,delta=delta)]
+
+
+def landing_edits(w, failed):
+    """Extend rectangular landings by the largest deficit per edge."""
+    for r in w.ir["rules"]:
+        layer, side = r["layer"], r["other_layer"]
+        if (r["index"] not in failed or r["type"]!="enclosed" or
+                side not in w.vias.get(layer,())):
+            continue
+        grid,d=w.ir["grid_dbu"],r["minimum_dbu"]
+        needs={}
+        for i in w.local:
+            if w.layers[i]!=layer:
+                continue
+            cut=w.polys[i].bbox().enlarged(d,d)
+            for j in w.original[1][i,side]:
+                if j not in w.local or not w.polys[j].is_box():
+                    continue
+                b=w.polys[j].bbox()
+                for edge,gap in enumerate((b.left-cut.left,cut.top-b.top,cut.right-b.right,b.bottom-cut.bottom)):
+                    if gap>0:
+                        needs[j,edge]=max(needs.get((j,edge),0),((gap+grid-1)//grid)*grid)
+        for (j,edge),v in sorted(needs.items()):
+            yield [dict(ids=[j],edge=edge,delta=[[-v,0],[0,v],[v,0],[0,-v]][edge])]

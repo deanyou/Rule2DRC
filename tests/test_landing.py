@@ -23,3 +23,8 @@ class Landing(unittest.TestCase):
             with self.assertRaises(ValueError):
                 w.edit_box(p, 0, 10, 0)
             self.assertEqual(w.edit_box(p, 1, 0, 5), edit(p, 1, 0, 5))
+
+    def test_enclosure_union(self):
+        with Worker(os.environ["RECT_CHECK"]) as w:
+            self.assertTrue(w.landings(["covers 1 0 0 10 10 0 0 4 10 4 0 10 10"]))
+            self.assertFalse(w.landings(["covers 1 0 0 10 10 0 0 4 10 5 0 10 10"]))

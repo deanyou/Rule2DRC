@@ -40,7 +40,7 @@ def match(devices):
     return pairs, centroids
 
 
-def recognize(path):
+def recognize(path, *, wire_metrics=False):
     ly = k.Layout()
     ly.read(str(path))
     top = ly.top_cell()
@@ -138,7 +138,26 @@ def recognize(path):
             )
         )
     pairs, cc = match(devices)
+    extra = {}
+    if wire_metrics:
+        # Equivalent length proxy, in micrometres. Keep all labelled components.
+        lengths = {}
+        for label, ids in pins.items():
+            if None in ids or len(ids) != 1:
+                raise ValueError("ambiguous terminal")
+            lengths[label] = [
+                sum(
+                    p.perimeter()
+                    for p in layers[str(i)].each()
+                    if net(str(i), p) in ids
+                )
+                * ly.dbu
+                / 2
+                for i in range(67, 73)
+            ]
+        extra["lengths_um"] = lengths
     return dict(
+        **extra,
         pins={name: list(ids) for name, ids in pins.items()},
         rings=rings,
         taps=taps,
