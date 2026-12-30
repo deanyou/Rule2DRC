@@ -1,0 +1,31 @@
+top: ANALOG
+dbu_nm: 1
+layers: {TAP: [1, 0], GUARD: [2, 0], DEVICE: [3, 0], M1: [4, 0], V1: [5, 0], M2: [6, 0], V2: [7, 0], M3: [8, 0]}
+grid: 1
+spacing: 1
+vias: {V1: [M1, M2], V2: [M2, M3]}
+objects:
+  tap: {layer: TAP, net: VSS, box: [14, 4, 16, 6], moves: [[-2, 0], [-4, 0]]}
+  left: {layer: GUARD, net: VSS, box: [0, 0, 2, 20]}
+  top: {layer: GUARD, net: VSS, box: [0, 18, 20, 20]}
+  right: {layer: GUARD, net: VSS, box: [21, 0, 23, 20], moves: [[-3, 0]]}
+  bottom: {layer: GUARD, net: VSS, box: [0, 0, 20, 2]}
+  a1: {layer: DEVICE, net: A, box: [4, 4, 6, 6]}
+  b1: {layer: DEVICE, net: B, box: [15, 4, 17, 6], moves: [[-1, 0]]}
+  b2: {layer: DEVICE, net: B, box: [4, 14, 6, 16]}
+  a2: {layer: DEVICE, net: A, box: [14, 14, 16, 16]}
+  wire: {layer: M1, net: OUT, box: [22, 2, 28, 4], moves: [[2, 0]]}
+  pad1: {layer: M1, net: OUT, box: [29, 0, 35, 6]}
+  cut1: {layer: V1, net: OUT, box: [31, 2, 33, 4]}
+  pad2: {layer: M2, net: OUT, box: [29, 0, 35, 6]}
+  cut2: {layer: V2, net: OUT, box: [34, 2, 36, 4], moves: [[-3, 0]]}
+  pad3: {layer: M3, net: OUT, box: [29, 0, 35, 6]}
+  sink: {layer: M3, net: OUT, box: [34, 2, 45, 4]}
+rules:
+  - {type: tap, ids: [tap], net: VSS, layer: TAP, point: [10,5], max_distance: 2}
+  - {type: ring, ids: [left,top,right,bottom], protect: [3,3,17,17], width: 2, net: VSS}
+  - {type: pair, ids: [a1,b1], axis: 10, gap: 2}
+  - {type: centroid, ids: [a1,a2,b1,b2], split: 2}
+  - {type: route, ids: [wire,pad1]}
+  - {type: stack, ids: [pad1,cut1,pad2,cut2,pad3], enclosure: 1}
+  - {type: route, ids: [pad3,sink]}

@@ -1,0 +1,194 @@
+[
+  {
+    "array": "pnp_su",
+    "side": "left",
+    "center": [
+      36490,
+      143370
+    ]
+  },
+  {
+    "array": "pnp_su",
+    "side": "internal",
+    "center": [
+      45990,
+      143370
+    ]
+  },
+  {
+    "array": "pnp_su",
+    "side": "left",
+    "center": [
+      36490,
+      144450
+    ]
+  },
+  {
+    "array": "pnp_su",
+    "side": "internal",
+    "center": [
+      45990,
+      144450
+    ]
+  },
+  {
+    "array": "pnp_ptat",
+    "side": "left",
+    "center": [
+      255760,
+      2670
+    ]
+  },
+  {
+    "array": "pnp_ptat",
+    "side": "internal",
+    "center": [
+      278860,
+      2670
+    ]
+  },
+  {
+    "array": "pnp_ptat",
+    "side": "left",
+    "center": [
+      255760,
+      6470
+    ]
+  },
+  {
+    "array": "pnp_ptat",
+    "side": "internal",
+    "center": [
+      278860,
+      6470
+    ]
+  },
+  {
+    "array": "pnp_ctat",
+    "side": "left",
+    "center": [
+      11060,
+      1310
+    ]
+  },
+  {
+    "array": "pnp_ctat",
+    "side": "internal",
+    "center": [
+      20560,
+      1310
+    ]
+  },
+  {
+    "array": "pnp_ctat",
+    "side": "left",
+    "center": [
+      11060,
+      2390
+    ]
+  },
+  {
+    "array": "pnp_ctat",
+    "side": "internal",
+    "center": [
+      20560,
+      2390
+    ]
+  },
+  {
+    "array": "res_r1",
+    "side": "left",
+    "center": [
+      177110,
+      13100
+    ]
+  },
+  {
+    "array": "res_r1",
+    "side": "right",
+    "center": [
+      227830,
+      13100
+    ]
+  },
+  {
+    "array": "res_r1",
+    "side": "left",
+    "center": [
+      170770,
+      13100
+    ]
+  },
+  {
+    "array": "res_r1",
+    "side": "right",
+    "center": [
+      234170,
+      13100
+    ]
+  },
+  {
+    "array": "res_trim",
+    "side": "left",
+    "center": [
+      132780,
+      8900
+    ]
+  },
+  {
+    "array": "res_trim",
+    "side": "left",
+    "center": [
+      132780,
+      13100
+    ]
+  },
+  {
+    "array": "res_trim",
+    "side": "left",
+    "center": [
+      130940,
+      8900
+    ]
+  },
+  {
+    "array": "res_trim",
+    "side": "left",
+    "center": [
+      130940,
+      13100
+    ]
+  },
+  {
+    "array": "res_r2",
+    "side": "left",
+    "center": [
+      47950,
+      500
+    ]
+  },
+  {
+    "array": "res_r2",
+    "side": "internal",
+    "center": [
+      60630,
+      13100
+    ]
+  },
+  {
+    "array": "res_r2",
+    "side": "left",
+    "center": [
+      41610,
+      500
+    ]
+  },
+  {
+    "array": "res_r2",
+    "side": "internal",
+    "center": [
+      54290,
+      13100
+    ]
+  }
+]
